@@ -3,8 +3,8 @@ import { canonicalSchool, COLLEGE_TIERS, KEYWORDS_BY_BLOCK } from './affinityTax
 
 // Field taxonomy keywords for domain matching
 const FIELD_MAP = {
-  software: ['software', 'developer', 'engineer', 'tech', 'coding', 'data', 'ai', 'machine learning', 'frontend', 'backend', 'fullstack'],
-  finance: ['finance', 'investment', 'banking', 'private equity', 'venture capital', 'analyst', 'wealth', 'accounting', 'hedge fund'],
+  software: ['software', 'developer', 'engineer', 'tech', 'coding', 'data', 'ai', 'machine learning', 'frontend', 'backend', 'fullstack', 'product manager', 'google', 'meta', 'microsoft', 'amazon', 'apple', 'stripe', 'nvidia', 'salesforce', 'oracle', 'netflix'],
+  finance: ['finance', 'investment', 'banking', 'private equity', 'venture capital', 'analyst', 'wealth', 'accounting', 'hedge fund', 'goldman', 'morgan stanley', 'jpmorgan', 'j.p. morgan', 'blackrock', 'citadel', 'citi', 'bank of america', 'charles schwab'],
   consulting: ['consulting', 'consultant', 'mckinsey', 'bain', 'bcg', 'strategy', 'advisory'],
   healthcare: ['doctor', 'physician', 'medicine', 'medical', 'nurse', 'healthcare', 'clinical', 'hospital', 'residency', 'pharma', 'biotech'],
   law: ['law', 'attorney', 'lawyer', 'legal', 'counsel', 'litigation', 'jd'],
@@ -13,6 +13,30 @@ const FIELD_MAP = {
   engineering: ['mechanical', 'electrical', 'civil', 'aerospace', 'chemical', 'hardware', 'robotics'],
   real_estate: ['real estate', 'property', 'development', 'commercial real estate', 'broker', 'realtor'],
 };
+
+// Broad metro areas, so "Palo Alto" and "San Francisco" land in the same place.
+const METROS = {
+  'San Francisco Bay Area': ['san francisco', 'sf', 'bay area', 'oakland', 'berkeley', 'palo alto', 'mountain view', 'san jose', 'menlo park', 'sunnyvale', 'cupertino', 'redwood city', 'san mateo'],
+  'New York City': ['new york', 'nyc', 'manhattan', 'brooklyn', 'queens', 'jersey city', 'hoboken'],
+  'Austin': ['austin', 'bee cave', 'west lake hills', 'westlake', 'lakeway', 'round rock', 'cedar park', 'rollingwood', 'dripping springs'],
+  'Dallas–Fort Worth': ['dallas', 'fort worth', 'plano', 'frisco', 'irving'],
+  'Houston': ['houston', 'the woodlands', 'sugar land', 'katy'],
+  'Los Angeles': ['los angeles', 'la', 'santa monica', 'pasadena', 'culver city', 'burbank'],
+  'Seattle': ['seattle', 'bellevue', 'redmond', 'kirkland'],
+  'Chicago': ['chicago', 'evanston'],
+  'Boston': ['boston', 'cambridge', 'somerville'],
+  'Washington, D.C.': ['washington dc', 'washington, d', 'd.c.', 'bethesda', 'alexandria'],
+  'Denver': ['denver', 'boulder'],
+};
+export function metroFor(location) {
+  const l = ` ${String(location || '').toLowerCase()} `;
+  for (const [metro, keys] of Object.entries(METROS)) {
+    if (keys.some(k => (k.length <= 3 ? new RegExp(`\\b${k}\\b`).test(l) : l.includes(k)))) return metro;
+  }
+  return '';
+}
+export const METRO_NAMES = Object.keys(METROS);
+export { FIELD_MAP, detectField };
 
 function normalize(val) {
   if (Array.isArray(val)) return val.filter(Boolean).join(' ').toLowerCase();
@@ -29,7 +53,8 @@ function detectField(text) {
   return null;
 }
 
-function extractAlumProfile(raw) {
+export function extractAlumProfile(input) {
+  let raw = input;
   let meta = {};
   if (raw.post_grad_program && typeof raw.post_grad_program === 'string') {
     try { meta = JSON.parse(raw.post_grad_program); } catch { /* ignore */ }
@@ -57,6 +82,11 @@ function extractAlumProfile(raw) {
     if (atMatch) company = atMatch[1].trim();
   }
 
+  if (Array.isArray(meta.jobs)) {
+    const cur = meta.jobs.find(j => j?.current) || meta.jobs[0];
+    if (cur?.company && !company) company = String(cur.company).trim();
+    if (cur?.role && !raw.career) raw = { ...raw, career: cur.role };
+  }
   const careers = [
     raw.career,
     raw.current_position,
@@ -71,6 +101,20 @@ function extractAlumProfile(raw) {
   ].filter(Boolean).map(s => String(s).trim());
 
   const gradYear = parseInt(raw.grad_year || raw.gradYear, 10) || null;
+
+  // Work history. Newer profiles keep a list of jobs in the meta; older ones
+  // have a single company and position, which become a one-job list.
+  const jobs = (Array.isArray(meta.jobs) && meta.jobs.length
+    ? meta.jobs
+    : (company || raw.career || raw.current_position)
+      ? [{ company, role: raw.career || raw.current_position || '', current: true }]
+      : []
+  ).filter(j => j && (j.company || j.role));
+  const currentJob = jobs.find(j => j.current) || jobs[0] || null;
+  const industry = meta.industry || currentJob?.industry || detectField([currentJob?.role, currentJob?.company, raw.career].join(' ')) || '';
+
+  // Identity is opt-in: it is only searchable when the alum chose to share it.
+  const shareIdentity = !!meta.shareIdentity;
 
   return {
     id: raw.id || raw.user_id,
@@ -89,8 +133,19 @@ function extractAlumProfile(raw) {
     location: locations[0] || '',
     gradYear,
     activities: raw.high_school_activities || raw.activities || [],
-    avatar: meta.avatar || '',
-    openTo: Array.isArray(meta.openTo) ? meta.openTo : [],   // "color:look" mascot Chap, when they picked one
+    avatar: meta.avatar || '',   // "color:look" mascot Chap, when they picked one
+    openTo: Array.isArray(meta.openTo) ? meta.openTo : [],
+    jobs,
+    pastCompanies: jobs.filter(j => j !== currentJob).map(j => j.company).filter(Boolean),
+    industry,
+    minor: meta.minor || '',
+    metro: meta.metro || metroFor(locations[0] || ''),
+    gender: shareIdentity ? (meta.gender || '') : '',
+    background: shareIdentity ? (meta.background || '') : '',
+    groups: Array.isArray(meta.groups) ? meta.groups : [],
+    linkedin: meta.linkedin || '',
+    prominentConnector: !!(meta.prominentConnector || raw.is_prominent_connector),
+    isStudent: raw.flow_type === 'student',
   };
 }
 
@@ -280,7 +335,7 @@ export async function findAlumniMatches(userProfile, options = {}) {
   const [alumniRes, mentorsRes] = await Promise.all([
     selectAll(
       'user_profiles',
-      'id, user_id, name, grad_year, email, college, major, career, company, location, post_grad_program',
+      'id, user_id, name, grad_year, email, college, major, career, company, location, post_grad_program, flow_type',
       q => q.eq('post_grad_school', 'ALUMNI_METADATA'),
     ),
     selectAll(

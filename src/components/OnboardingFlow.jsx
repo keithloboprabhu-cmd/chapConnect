@@ -1,10 +1,13 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowRight, ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowRight, Loader2 } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 import Autocomplete from './Autocomplete';
 import OpenToPicker from './OpenToPicker';
+import JobsEditor from './JobsEditor';
+import IdentityFields from './IdentityFields';
+import { PRESET_GROUPS } from '../utils/affinityGroups';
 import ChapPicker from './ChapPicker';
 import ChapLogo from './ChapLogo';
 import ThemeControls from './ui/ThemeControls';
@@ -31,10 +34,15 @@ export default function OnboardingFlow({ session }) {
   // Google sign-in we only have their name, so grad year / flow are collected in
   // a first step here (stateful) instead of on the welcome screen.
   // All onboarding users create alumni profiles
+  // A class counts as graduated from June of its year, so in autumn 2026 the
+  // first class still at Westlake is 2027. Students get a short intake;
+  // graduates get the alumni profile.
+  const now = new Date();
+  const latestGraduatedClass = now.getMonth() >= 5 ? now.getFullYear() : now.getFullYear() - 1;
   const computeFlow = (yr) => {
     const y = parseInt(yr, 10);
     if (!y) return null;
-    return 'post_college';
+    return y > latestGraduatedClass ? 'student' : 'post_college';
   };
   const sourceName = state.name || session?.user?.user_metadata?.full_name || '';
   const [firstName, setFirstName] = useState(sourceName.split(' ')[0] || '');
@@ -43,6 +51,9 @@ export default function OnboardingFlow({ session }) {
   // Profile picture: a red or blue mascot Chap, picked on the name step.
   const [avatar, setAvatar] = useState(() => randomAvatar());
   const [openTo, setOpenTo] = useState([]);
+  const [pastJobs, setPastJobs] = useState([]);
+  const [identity, setIdentity] = useState({});
+  const [groups, setGroups] = useState([]);
   const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const [gradYear, setGradYear] = useState(state.gradYear || '');
   const [flow, setFlow] = useState(state.flow || null);
@@ -116,7 +127,19 @@ export default function OnboardingFlow({ session }) {
         newsletterConsent: !!formData.newsletterConsent,
         contactConsent: !!formData.contactConsent,
         avatar,
-        openTo
+        openTo,
+        jobs: [
+          ...(isWorking && (formData.company || formData.career)
+            ? [{ company: formData.company || '', role: formData.career || '', location: formData.location || '', current: true }]
+            : []),
+          ...pastJobs.filter(j => j.company || j.role).map(j => ({ ...j, current: false })),
+        ],
+        minor: identity.minor || null,
+        linkedin: identity.linkedin || null,
+        groups,
+        // Gender and background are only stored when the alum chose to share them.
+        shareIdentity: !!identity.shareIdentity,
+        ...(identity.shareIdentity ? { gender: identity.gender || null, background: identity.background || null } : {}),
       });
 
       profileData = {
@@ -193,9 +216,33 @@ export default function OnboardingFlow({ session }) {
       };
     }
 
+    if (flow === 'student') {
+      profileData = {
+        name,
+        grad_year: gradYear,
+        flow_type: 'student',
+        email: formData.email || null,
+        location: formData.location || null,
+        target_colleges: toArray(formData.targetColleges),
+        target_majors: toArray(formData.targetMajors),
+        target_careers: toArray(formData.targetCareers),
+        post_grad_program: JSON.stringify({ avatar }),
+        user_id: session?.user?.id || null,
+      };
+    }
+
     const { error } = await supabase
       .from('user_profiles')
       .upsert([profileData], { onConflict: 'user_id' });
+
+    // The mailing address goes in its own column, outside the profile details
+    // other Chaps can load. If that column has not been added yet, skip it.
+    if (!error && identity.mailingAddress && session?.user?.id) {
+      const { error: addrErr } = await supabase.from('user_profiles')
+        .update({ mailing_address: identity.mailingAddress })
+        .eq('user_id', session.user.id);
+      if (addrErr) console.warn('[onboarding] mailing_address not saved; run supabase/alumni_platform.sql', addrErr.message);
+    }
 
     if (error) {
       console.error('Error saving profile:', error);
@@ -205,7 +252,7 @@ export default function OnboardingFlow({ session }) {
     }
 
     setIsSubmitting(false);
-    navigate('/dashboard');
+    navigate(flow === 'student' ? '/dashboard?tab=ask' : '/dashboard');
   };
 
   const inputClass = "input";
@@ -308,6 +355,26 @@ export default function OnboardingFlow({ session }) {
         );
       }
 
+      // STEP 4 — Optional details that help Chaps find you
+      if (step === 4) {
+        return (
+          <div className="space-y-8">
+            <IdentityFields value={identity} onChange={setIdentity} />
+            <div role="group" aria-labelledby="ob-groups">
+              <p id="ob-groups" className="label">Groups to join <span className="font-normal text-ink-faint">(optional)</span></p>
+              <div className="flex flex-wrap gap-2">
+                {PRESET_GROUPS.map(g => (
+                  <button key={g.id} type="button" className="chip" aria-pressed={groups.includes(g.id)}
+                    onClick={() => setGroups(gs => gs.includes(g.id) ? gs.filter(x => x !== g.id) : [...gs, g.id])}>
+                    {g.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
       // STEP 3 — Work + contact + consent
       const isWorking = formData.working === 'yes';
       return (
@@ -333,6 +400,10 @@ export default function OnboardingFlow({ session }) {
               </div>
             </>
           )}
+
+          <div className="pt-4 border-t border-rule">
+            <JobsEditor jobs={pastJobs} onChange={setPastJobs} />
+          </div>
 
           <div className="space-y-4 pt-4 border-t border-rule">
             <div>
@@ -538,57 +609,46 @@ export default function OnboardingFlow({ session }) {
       }
     }
 
-    if (step === 1) {
-      return (
-        <div className="space-y-5">
+    // Current students: three quick questions, then straight in.
+    return (
+      <div className="space-y-5">
+        {!knownEmail && (
           <div>
-            <label className={labelClass}>Dream College(s)</label>
-            <Autocomplete name="targetColleges" onChange={handleChange} value={formData.targetColleges || ''} suggestions={COLLEGES} placeholder="e.g. Stanford (comma separated)" />
+            <label htmlFor="st-email" className={labelClass}>Email</label>
+            <input id="st-email" name="email" type="email" required onChange={handleChange} value={formData.email || ''} className={inputClass} placeholder="you@example.com" />
           </div>
-          <div>
-            <label className={labelClass}>Intended Major</label>
-            <Autocomplete name="targetMajors" onChange={handleChange} value={formData.targetMajors || ''} suggestions={MAJORS} placeholder="e.g. Economics (comma separated)" />
-          </div>
+        )}
+        <div>
+          <label htmlFor="st-colleges" className={labelClass}>Colleges you're looking at</label>
+          <Autocomplete id="st-colleges" name="targetColleges" onChange={handleChange} value={formData.targetColleges || ''} suggestions={COLLEGES} placeholder="e.g. UT Austin, University of Arkansas" />
         </div>
-      );
-    } else {
-      return (
-        <div className="space-y-5">
-          <div>
-            <label className={labelClass}>Intended Career</label>
-            <input name="targetCareers" type="text" onChange={handleChange} className={inputClass} placeholder="e.g. Software Engineer (comma separated)" />
-          </div>
-          <div>
-            <label className={labelClass}>High School Clubs / Sports</label>
-            <input name="activities" type="text" onChange={handleChange} className={inputClass} placeholder="e.g. Student Council (comma separated)" />
-          </div>
-          <div>
-            <label className={labelClass}>Favorite Classes</label>
-            <input name="classes" type="text" onChange={handleChange} className={inputClass} placeholder="e.g. AP US History (comma separated)" />
-          </div>
+        <div>
+          <label htmlFor="st-majors" className={labelClass}>What you might study</label>
+          <Autocomplete id="st-majors" name="targetMajors" onChange={handleChange} value={formData.targetMajors || ''} suggestions={MAJORS} placeholder="e.g. Economics" />
         </div>
-      );
-    }
+        <div>
+          <label htmlFor="st-careers" className={labelClass}>Careers you're curious about</label>
+          <input id="st-careers" name="targetCareers" type="text" onChange={handleChange} value={formData.targetCareers || ''} className={inputClass} placeholder="e.g. Medicine, software" />
+        </div>
+        <p className="text-sm text-ink-faint">All optional. These decide which alumni your questions go to.</p>
+      </div>
+    );
   };
 
   // The name/class step counts as step 1 of the progress bar, ahead of the
   // flow's own profile steps.
-  const flowSteps = (f) => (f === 'post_college' || f === 'established' ? 3 : 2);
+  const flowSteps = (f) => (f === 'post_college' ? 4 : f === 'established' ? 3 : 1);
   const totalSteps = 1 + flowSteps(flow || computeFlow(gradYear) || 'post_college');
 
   // Grad-year gate: shown when we don't yet know the year (e.g. arriving from
   // Google sign-in). Once entered, it derives the flow and drops into step 1.
   if (!identityConfirmed || !flow) {
     const needsYear = !flow;
-    // ChapConnect is for graduates. A class counts as graduated from June of
-    // its year, so in autumn 2026 the first class still in school is 2027.
-    const now = new Date();
-    const latestGraduatedClass = now.getMonth() >= 5 ? now.getFullYear() : now.getFullYear() - 1;
     const yearNum = parseInt(gradYear, 10);
-    const notYetGraduated = needsYear && String(gradYear).length === 4 && yearNum > latestGraduatedClass;
+    const stillAtWestlake = needsYear && String(gradYear).length === 4 && yearNum > latestGraduatedClass;
     const handleYear = (e) => {
       e.preventDefault();
-      if (!firstName.trim() || !(formData.location || '').trim() || notYetGraduated) return;
+      if (!firstName.trim() || !(formData.location || '').trim()) return;
       if (needsYear) {
         const f = computeFlow(gradYear);
         if (!f) return;
@@ -670,15 +730,12 @@ export default function OnboardingFlow({ session }) {
                       onChange={(e) => setGradYear(e.target.value)}
                       className={`${inputClass} tabular`}
                       placeholder="2024"
-                      aria-describedby={notYetGraduated ? 'ob-year-note' : undefined}
+                      aria-describedby={stillAtWestlake ? 'ob-year-note' : undefined}
                     />
-                    {notYetGraduated && (
-                      <div id="ob-year-note" role="status" className="mt-1 border border-rule bg-sunken px-4 py-3 panel">
-                        <p className="text-sm font-medium text-ink">Almost there, Class of {yearNum}!</p>
-                        <p className="mt-1 text-sm text-ink-muted">
-                          ChapConnect is for Westlake graduates. Come back after you walk the stage and the whole network will be waiting for you.
-                        </p>
-                      </div>
+                    {stillAtWestlake && (
+                      <p id="ob-year-note" role="status" className="text-sm text-ink-muted">
+                        Still at Westlake? You'll get a quick student setup, then you can browse alumni and ask them questions.
+                      </p>
                     )}
                   </div>
                 )}
@@ -704,7 +761,6 @@ export default function OnboardingFlow({ session }) {
             <div className="mt-8 flex lg:justify-end">
               <button
                 type="submit"
-                disabled={notYetGraduated}
                 className="btn btn-primary btn-lg w-full lg:w-auto lg:min-w-56"
               >
                 <span>Continue</span>
@@ -718,7 +774,7 @@ export default function OnboardingFlow({ session }) {
   }
 
   const isSelectorStep = false;
-  const isLastStep = (flow === 'post_college' && step === 3) || (flow === 'established' && step === 3) || (flow === 'recent' && step === 2) || (flow === 'student' && step === 2);
+  const isLastStep = (flow === 'post_college' && step === 4) || (flow === 'student' && step === 1) || (flow === 'established' && step === 3) || (flow === 'recent' && step === 2) || (flow === 'student' && step === 2);
 
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 p-4 sm:p-6 lg:p-10">
@@ -727,7 +783,7 @@ export default function OnboardingFlow({ session }) {
         <OnboardingProgress current={step + 1} total={totalSteps} />
 
         <h1 key={`${flow}-${step}`} className="tab-in font-heading text-3xl font-semibold text-ink tracking-tight mb-8">
-          {(flow === 'post_college' && ['Your undergrad', 'Beyond undergrad', 'Work and contact'][step - 1]) || 'Tell us about yourself'}
+          {(flow === 'post_college' && ['Your undergrad', 'Beyond undergrad', 'Work and contact', 'Help Chaps find you'][step - 1]) || (flow === 'student' && 'What are you thinking about?') || 'Tell us about yourself'}
         </h1>
 
         <form onSubmit={isLastStep ? handleSubmit : (e) => { e.preventDefault(); handleNext(); }} className="space-y-6">
@@ -777,7 +833,7 @@ export default function OnboardingFlow({ session }) {
                   </>
                 ) : (
                   <>
-                    <span>{isLastStep ? 'Proceed to Dashboard' : 'Next'}</span>
+                    <span>{isLastStep ? 'Finish' : 'Next'}</span>
                     {!isLastStep && <ArrowRight className="w-5 h-5" />}
                   </>
                 )}

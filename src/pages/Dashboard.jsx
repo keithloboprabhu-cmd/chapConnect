@@ -24,6 +24,11 @@ import {
   RefreshCw,
   Search,
   X,
+  Users,
+  MessageCircleQuestion,
+  Sparkles,
+  Link2,
+  Star,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import TabBar from '../components/ui/TabBar';
@@ -35,6 +40,12 @@ import SimilarChaps from '../components/SimilarChaps';
 import Circles from '../components/Circles';
 import { inCircle, circleLabel } from '../utils/circles';
 import OpenToPicker from '../components/OpenToPicker';
+import JobsEditor from '../components/JobsEditor';
+import IdentityFields from '../components/IdentityFields';
+import GroupsView from '../components/GroupsView';
+import AskChap from '../components/AskChap';
+import { parseSmartQuery, matchesSmart, INDUSTRIES } from '../utils/smartSearch';
+import { yearsLabel } from '../utils/jobs';
 import { openToLabels } from '../utils/openTo';
 import { getBoardPosts, initMessageBoard } from '../utils/messageBoardStore';
 import { artFor } from '../utils/newsArt';
@@ -45,14 +56,16 @@ import ThemeControls from '../components/ui/ThemeControls';
 
 // How many ranked alumni to pull for the matching tab's filters (the home
 // column shows the top few of the same list).
-const MATCH_POOL = 60;
+// The whole directory is scored once, so search and filters cover everyone.
+const MATCH_POOL = 5000;
+const PAGE = 30;
 // matchingEngine fills these in when a record has no school or career, so
 // they aren't real values to filter on.
 const PLACEHOLDER_VALUES = new Set(['University', 'Professional']);
 // Match reasons carry the engine's internal weighting ("(35% weight)"), which
 // means nothing to the reader.
 const cleanThread = (t) => String(t).replace(/\s*\(\d+% weight\)/g, '');
-const NO_FILTERS = { q: '', college: '', company: '', gradYear: '', location: '', circle: '' };
+const NO_FILTERS = { q: '', college: '', company: '', gradYear: '', location: '', industry: '', major: '', circle: '' };
 import { isContactUnlocked, obscureEmail, recordReply, getMessagesBetween } from '../utils/messageRelayStore';
 import ClassBadge from '../components/ClassBadge';
 import ChapEmpty from '../components/ChapEmpty';
@@ -61,7 +74,7 @@ export default function Dashboard({ session }) {
   // The open tab lives in the URL (?tab=matches|board|profile; Home has none),
   // so refresh, Back and shared links all land on the same section.
   const [searchParams, setSearchParams] = useSearchParams();
-  const TAB_KEYS = ['home', 'matches', 'board', 'profile'];
+  const TAB_KEYS = ['home', 'matches', 'board', 'profile', 'groups', 'ask'];
   const activeTab = TAB_KEYS.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'home';
   const setActiveTab = (key) => {
     if (key === activeTab) return;
@@ -77,6 +90,9 @@ export default function Dashboard({ session }) {
   const [matchFilters, setMatchFilters] = useState(NO_FILTERS);
   const [newsPosts, setNewsPosts] = useState([]);
   const [directoryView, setDirectoryView] = useState('match'); // 'match' | 'class'
+  const [visibleCount, setVisibleCount] = useState(PAGE);
+  const [smartOff, setSmartOff] = useState([]);   // parsed search filters the user removed
+  const [askWaiting, setAskWaiting] = useState(0);
   useEffect(() => {
     initMessageBoard().then(() => setNewsPosts(getBoardPosts()));
   }, []);
@@ -141,7 +157,7 @@ export default function Dashboard({ session }) {
 
           let parsedMeta = {};
           const isAlumniFlow = profileData.flow_type === 'post_schooling' || profileData.flow_type === 'established';
-          if (isAlumniFlow && profileData.post_grad_program) {
+          if (profileData.post_grad_program && String(profileData.post_grad_program).trim().startsWith('{')) {
             try {
               parsedMeta = JSON.parse(profileData.post_grad_program || '{}');
             } catch (e) {
@@ -181,6 +197,13 @@ export default function Dashboard({ session }) {
             // Alumni meta preserved so editing the profile doesn't drop fields
             // that have no dedicated editor input (undergrad/education).
             _rawMeta: parsedMeta,
+            pastJobs: (Array.isArray(parsedMeta.jobs) ? parsedMeta.jobs : []).filter(j => !j.current),
+            identity: {
+              gender: parsedMeta.gender || '', background: parsedMeta.background || '',
+              shareIdentity: !!parsedMeta.shareIdentity, linkedin: parsedMeta.linkedin || '',
+              minor: parsedMeta.minor || '', mailingAddress: profileData.mailing_address || '',
+            },
+            groups: Array.isArray(parsedMeta.groups) ? parsedMeta.groups : [],
             avatar: parsedMeta.avatar || '',
             openTo: Array.isArray(parsedMeta.openTo) ? parsedMeta.openTo : [],
             alumniStatus: parsedMeta.status || '',
@@ -238,6 +261,14 @@ export default function Dashboard({ session }) {
   }, [session]);
 
   const getEffectiveProfile = () => {
+    if (profile?.flow_type === 'student') {
+      return {
+        ...profile,
+        college: profile.target_colleges?.[0] || '',
+        major: profile.target_majors?.[0] || '',
+        career: profile.target_careers?.[0] || '',
+      };
+    }
     if (profile && (profile.college || profile.name || profile.grad_year)) return profile;
     if (profileForm && (profileForm.college || profileForm.name || profileForm.grad_year)) {
       return {
@@ -274,7 +305,7 @@ export default function Dashboard({ session }) {
   useEffect(() => {
     let active = true;
     const targetProfile = getEffectiveProfile();
-    if (!isStudent && targetProfile && alumniMatches.length === 0 && !loadingAlumniMatches) {
+    if (targetProfile && alumniMatches.length === 0 && !loadingAlumniMatches) {
       findAlumniMatches(targetProfile, { limit: MATCH_POOL }).then(results => {
         if (active) setAlumniMatches(results);
       }).catch(err => {
@@ -341,6 +372,18 @@ export default function Dashboard({ session }) {
     }
   };
 
+  const toggleGroup = async (id) => {
+    const groups = (profileForm.groups || []).includes(id)
+      ? profileForm.groups.filter(g => g !== id)
+      : [...(profileForm.groups || []), id];
+    const meta = { ...(profileForm._rawMeta || {}), groups };
+    setProfileForm(f => ({ ...f, groups, _rawMeta: meta }));
+    const { error } = await supabase.from('user_profiles')
+      .update({ post_grad_program: JSON.stringify(meta) })
+      .eq('user_id', session.user.id);
+    if (error) console.error('Failed to save group membership:', error);
+  };
+
   const handleProfileFormChange = (e) => {
     const { name, type, value, checked } = e.target;
     setProfileForm(prev => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
@@ -382,7 +425,19 @@ export default function Dashboard({ session }) {
         newsletterConsent: !!profileForm.newsletterConsent,
         contactConsent: !!profileForm.contactConsent,
         avatar: profileForm.avatar || profileForm._rawMeta?.avatar || '',
-        openTo: profileForm.openTo || []
+        openTo: profileForm.openTo || [],
+        jobs: [
+          ...(working && (profileForm.company || profileForm.career)
+            ? [{ ...((profileForm._rawMeta?.jobs || []).find(j => j.current) || {}), company: profileForm.company || '', role: profileForm.career || '', location: profileForm.location || '', current: true }]
+            : []),
+          ...(profileForm.pastJobs || []).filter(j => j.company || j.role).map(j => ({ ...j, current: false })),
+        ],
+        minor: profileForm.identity?.minor || null,
+        linkedin: profileForm.identity?.linkedin || null,
+        groups: profileForm.groups || [],
+        shareIdentity: !!profileForm.identity?.shareIdentity,
+        gender: profileForm.identity?.shareIdentity ? (profileForm.identity?.gender || null) : null,
+        background: profileForm.identity?.shareIdentity ? (profileForm.identity?.background || null) : null,
       });
     } else {
       finalPostGradProgram = profileForm.post_grad_program === 'Other' ? profileForm.other_post_grad_program : (profileForm.post_grad_program || null);
@@ -414,6 +469,13 @@ export default function Dashboard({ session }) {
       high_school_activities: activitiesArr,
       favorite_classes: classesArr
     };
+
+    // Staff-only, kept out of the profile details other Chaps load.
+    const mailingAddress = profileForm.identity?.mailingAddress || '';
+    if (mailingAddress) {
+      supabase.from('user_profiles').update({ mailing_address: mailingAddress }).eq('user_id', session.user.id)
+        .then(({ error }) => { if (error) console.warn('mailing_address not saved; run supabase/alumni_platform.sql', error.message); });
+    }
 
     const profileToUpsert = {
       ...updatedProfile,
@@ -554,15 +616,25 @@ export default function Dashboard({ session }) {
   const inputClass = "input";
   const isWorkingFlow = profileForm.flow_type === 'post_schooling' || profileForm.flow_type === 'established';
 
+  // Plain-English search: "women in software in SF" becomes filters.
+  const smart = matchFilters.q.trim()
+    ? parseSmartQuery(matchFilters.q, alumniMatches.map(m => m.candidate))
+    : { filters: {}, chips: [], rest: '' };
+  const smartFilters = Object.fromEntries(Object.entries(smart.filters).filter(([k]) => !smartOff.includes(k)));
+  const smartChips = smart.chips.filter(ch => !smartOff.includes(ch.key));
+
   const filteredMatches = alumniMatches.filter((m) => {
     const c = m.candidate;
     const f = matchFilters;
     if (f.circle && !inCircle(m, f.circle)) return false;
-    if (f.q) {
+    if (f.q && !matchesSmart(c, smartFilters, smart.rest)) {
+      // Fall back to a plain text match so names and odd words still work.
       const needle = f.q.trim().toLowerCase();
       const hay = [c.name, c.primarySchool, c.primaryMajor, c.company, c.primaryCareer, c.location, ...openToLabels(c.openTo)].join(' ').toLowerCase();
-      if (!hay.includes(needle)) return false;
+      if (Object.keys(smartFilters).length || !hay.includes(needle)) return false;
     }
+    if (f.industry && c.industry !== f.industry) return false;
+    if (f.major && c.primaryMajor !== f.major) return false;
     if (f.college && c.primarySchool !== f.college) return false;
     if (f.company && c.company !== f.company) return false;
     if (f.gradYear && String(c.gradYear) !== f.gradYear) return false;
@@ -570,15 +642,16 @@ export default function Dashboard({ session }) {
     return true;
   });
 
+  const pagedMatches = filteredMatches.slice(0, visibleCount);
   const directoryGroups = directoryView === 'class'
-    ? [...new Set(filteredMatches.map(m => m.candidate.gradYear || 0))]
+    ? [...new Set(pagedMatches.map(m => m.candidate.gradYear || 0))]
         .sort((a, b) => b - a)
         .map(year => ({
           key: String(year),
           label: year ? `Class of ${year}` : 'Class year not listed',
-          items: filteredMatches.filter(m => (m.candidate.gradYear || 0) === year),
+          items: pagedMatches.filter(m => (m.candidate.gradYear || 0) === year),
         }))
-    : [{ key: 'all', label: null, items: filteredMatches }];
+    : [{ key: 'all', label: null, items: pagedMatches }];
 
   return (
     <div className="min-h-[100dvh] flex flex-col">
@@ -624,6 +697,8 @@ export default function Dashboard({ session }) {
             items={[
               { key: 'home', label: 'Home', Icon: Home },
               { key: 'matches', label: 'Directory', Icon: FolderHeart },
+              { key: 'groups', label: 'Groups', Icon: Users },
+              { key: 'ask', label: askWaiting > 0 ? `Ask a Chap (${askWaiting})` : 'Ask a Chap', Icon: MessageCircleQuestion },
               { key: 'board', label: 'Alumni News', Icon: Newspaper },
               { key: 'profile', label: 'Edit Profile', Icon: User },
             ]}
@@ -652,8 +727,10 @@ export default function Dashboard({ session }) {
                 { key: 'company', label: 'Company', options: facet(c => c.company) },
                 { key: 'gradYear', label: 'Class', options: facet(c => c.gradYear) },
                 { key: 'location', label: 'City', options: facet(c => c.location) },
+                { key: 'industry', label: 'Field', options: facet(c => c.industry), show: (v) => INDUSTRIES[v] || v },
+                { key: 'major', label: 'Major', options: facet(c => c.primaryMajor) },
               ].filter(g => g.options.length > 0);
-              const toggle = (key, value) => setMatchFilters(f => ({ ...f, [key]: f[key] === value ? '' : value }));
+              const toggle = (key, value) => { setVisibleCount(PAGE); setMatchFilters(f => ({ ...f, [key]: f[key] === value ? '' : value })); };
               const active = Object.values(matchFilters).some(Boolean);
 
               return (
@@ -679,14 +756,29 @@ export default function Dashboard({ session }) {
                     <input
                       type="search"
                       value={matchFilters.q}
-                      onChange={(e) => setMatchFilters(f => ({ ...f, q: e.target.value }))}
-                      placeholder="Search by name, college, company or city"
+                      onChange={(e) => { setSmartOff([]); setVisibleCount(PAGE); setMatchFilters(f => ({ ...f, q: e.target.value })); }}
+                      placeholder="Try “women in software in SF” or “went to Arkansas, works at Google”"
                       className="input h-12 pl-12 bg-surface"
                     />
                   </label>
 
+                  {smartChips.length > 0 && (
+                    <div className="-mt-2 flex flex-wrap items-center gap-2" aria-live="polite">
+                      <span className="flex items-center gap-1.5 text-sm text-ink-muted">
+                        <Sparkles className="w-4 h-4 text-heritage" strokeWidth={1.75} /> Searching for
+                      </span>
+                      {smartChips.map(ch => (
+                        <button key={ch.key} type="button" className="chip" aria-pressed="true" onClick={() => setSmartOff(o => [...o, ch.key])}>
+                          <span className="truncate">{ch.label}</span>
+                          <X className="w-3.5 h-3.5 shrink-0" aria-label="Remove" />
+                        </button>
+                      ))}
+                      {smart.rest && <span className="text-sm text-ink-faint">plus “{smart.rest}”</span>}
+                    </div>
+                  )}
+
                   {groups.length > 0 && (
-                    <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
                       {groups.map(g => (
                         <div key={g.key} role="group" aria-label={`Filter by ${g.label.toLowerCase()}`}>
                           <p className="text-xs font-medium text-ink-faint mb-2">{g.label}</p>
@@ -701,7 +793,7 @@ export default function Dashboard({ session }) {
                                   onClick={() => toggle(g.key, value)}
                                   className="chip"
                                 >
-                                  <span className="truncate">{value}</span>
+                                  <span className="truncate">{g.show ? g.show(value) : value}</span>
                                   <span className={`tabular text-xs ${on ? 'text-canvas/70' : 'text-ink-faint'}`}>{count}</span>
                                 </button>
                               );
@@ -843,6 +935,24 @@ export default function Dashboard({ session }) {
                             )}
                           </dl>
 
+                          {m.candidate.pastCompanies?.length > 0 && (
+                            <p className="mt-3 text-sm text-ink-muted">
+                              <span className="font-medium text-ink">Before: </span>
+                              {m.candidate.jobs.filter(j => !j.current && j.company).slice(0, 3).map(j => [j.company, yearsLabel(j)].filter(Boolean).join(' ')).join(', ')}
+                            </p>
+                          )}
+                          {(m.candidate.prominentConnector || m.candidate.linkedin) && (
+                            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                              {m.candidate.prominentConnector && (
+                                <span className="flex items-center gap-1.5 font-medium text-heritage"><Star className="w-4 h-4" strokeWidth={1.75} /> Connector</span>
+                              )}
+                              {m.candidate.linkedin && (
+                                <a href={/^https?:/.test(m.candidate.linkedin) ? m.candidate.linkedin : `https://${m.candidate.linkedin}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 text-ink-muted hover:text-action-text">
+                                  <Link2 className="w-4 h-4" strokeWidth={1.75} /> LinkedIn
+                                </a>
+                              )}
+                            </p>
+                          )}
                           {m.candidate.openTo?.length > 0 && (
                             <p className="mt-3 text-sm text-ink-muted">
                               <span className="font-medium text-ink">Happy to hear about: </span>
@@ -915,6 +1025,13 @@ export default function Dashboard({ session }) {
                 </div>
                     </section>
                   ))}
+                  {filteredMatches.length > visibleCount && (
+                    <div className="flex justify-center">
+                      <button type="button" onClick={() => setVisibleCount(v => v + PAGE)} className="btn btn-secondary">
+                        Show more <span className="tabular text-ink-faint">({filteredMatches.length - visibleCount} left)</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1205,6 +1322,18 @@ export default function Dashboard({ session }) {
             )}
 
             {isWorkingFlow && (
+              <ProfileSection title="Earlier jobs">
+                <JobsEditor title="Jobs before this one" jobs={profileForm.pastJobs || []} onChange={(pastJobs) => setProfileForm(f => ({ ...f, pastJobs }))} />
+              </ProfileSection>
+            )}
+
+            {isWorkingFlow && (
+              <ProfileSection title="Help Chaps find you">
+                <IdentityFields value={profileForm.identity || {}} onChange={(identity) => setProfileForm(f => ({ ...f, identity }))} />
+              </ProfileSection>
+            )}
+
+            {isWorkingFlow && (
               <ProfileSection title="Contact &amp; permissions">
                 <div className="grid gap-5 sm:grid-cols-2">
                   <div>
@@ -1332,7 +1461,18 @@ export default function Dashboard({ session }) {
 
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] xl:gap-10 lg:items-start">
             <div className="min-w-0 space-y-10">
-              {!isStudent && (
+              {isStudent && (
+                <button type="button" onClick={() => setActiveTab('ask')} className="lift flex w-full items-center gap-4 bg-surface border border-rule p-5 text-left panel cursor-pointer">
+                  <MessageCircleQuestion className="w-8 h-8 shrink-0 text-heritage" strokeWidth={1.5} />
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-ink">Ask a Chap</span>
+                    <span className="block text-sm text-ink-muted">Wondering about a college or a career? Ask, and alumni whose paths fit will answer. They won't see your name.</span>
+                  </span>
+                  <ArrowRight className="ml-auto w-5 h-5 shrink-0 text-ink-faint" />
+                </button>
+              )}
+
+              {(
                 <SimilarChaps
                   matches={alumniMatches}
                   onMessage={(m) => setSelectedRecipientForMessage({ ...m.candidate, matchThreads: m.threads, matchScore: m.score })}
@@ -1464,6 +1604,36 @@ export default function Dashboard({ session }) {
       {/* ALUMNI NEWS TAB */}
       {activeTab === 'board' && (
         <MessageBoard />
+      )}
+
+      {activeTab === 'groups' && (
+        <GroupsView
+          matches={alumniMatches}
+          joined={profileForm.groups || []}
+          canJoin={!isStudent}
+          onToggleJoin={toggleGroup}
+          onMessage={(m) => setSelectedRecipientForMessage({ ...m.candidate, matchThreads: m.threads, matchScore: m.score })}
+        />
+      )}
+
+      {/* Mounted whenever possible so the waiting count shows on the tab. */}
+      {profile && (
+        <div hidden={activeTab !== 'ask'}>
+          <AskChap
+            profile={profile}
+            isStudent={isStudent}
+            candidates={alumniMatches.map(m => m.candidate)}
+            me={{
+              id: profile.id || profile.user_id,
+              name: profile.name,
+              gradYear: profile.grad_year,
+              primaryCareer: profile.career || '',
+              company: profile.company || '',
+              contact: profileForm.contactInfo || profile.email || '',
+            }}
+            onCountChange={setAskWaiting}
+          />
+        </div>
       )}
 
       {/* Recipient Message Modal */}

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 
 export default function Autocomplete({ 
+  id,
   name, 
   value = '', 
   onChange, 
@@ -108,6 +109,7 @@ export default function Autocomplete({
   return (
     <div ref={containerRef} className="relative w-full">
       <input
+        id={id}
         type="text"
         name={name}
         value={value}
