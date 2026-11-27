@@ -1,7 +1,7 @@
 -- Chap Connect — alumni platform: rich profiles, affinity groups, Ask a Chap
 -- Run once in the Supabase SQL editor. Safe to re-run.
 --
--- The app works BEFORE this runs: new profile details (jobs, minor, identity,
+-- The app works BEFORE this runs: new profile details (jobs, identity,
 -- LinkedIn, groups, mailing address) are saved inside user_profiles.post_grad_program
 -- as JSON, the way alumni details already are, and Ask a Chap falls back to
 -- localStorage. Running this adds real columns and tables so the data can be
@@ -9,7 +9,6 @@
 
 -- 1. Profile columns -------------------------------------------------------
 alter table public.user_profiles
-  add column if not exists minor text,
   add column if not exists college_grad_year int,
   add column if not exists grad_school text,
   add column if not exists gender text,                 -- opt-in

@@ -6,8 +6,8 @@ import { supabase } from '../utils/supabaseClient';
 import Autocomplete from './Autocomplete';
 import OpenToPicker from './OpenToPicker';
 import JobsEditor from './JobsEditor';
+import ActivitiesPicker from './ActivitiesPicker';
 import IdentityFields from './IdentityFields';
-import { PRESET_GROUPS } from '../utils/affinityGroups';
 import ChapPicker from './ChapPicker';
 import ChapLogo from './ChapLogo';
 import ThemeControls from './ui/ThemeControls';
@@ -52,8 +52,8 @@ export default function OnboardingFlow({ session }) {
   const [avatar, setAvatar] = useState(() => randomAvatar());
   const [openTo, setOpenTo] = useState([]);
   const [pastJobs, setPastJobs] = useState([]);
+  const [activities, setActivities] = useState([]);
   const [identity, setIdentity] = useState({});
-  const [groups, setGroups] = useState([]);
   const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const [gradYear, setGradYear] = useState(state.gradYear || '');
   const [flow, setFlow] = useState(state.flow || null);
@@ -134,9 +134,7 @@ export default function OnboardingFlow({ session }) {
             : []),
           ...pastJobs.filter(j => j.company || j.role).map(j => ({ ...j, current: false })),
         ],
-        minor: identity.minor || null,
         linkedin: identity.linkedin || null,
-        groups,
         // Gender and background are only stored when the alum chose to share them.
         shareIdentity: !!identity.shareIdentity,
         ...(identity.shareIdentity ? { gender: identity.gender || null, background: identity.background || null } : {}),
@@ -150,7 +148,7 @@ export default function OnboardingFlow({ session }) {
         college: formData.college || null,           // undergrad
         major: majorValue,                           // undergrad major(s)
         career: isWorking ? (formData.career || null) : null,   // position
-        high_school_activities: null,
+        high_school_activities: activities.length ? activities : null,
         target_colleges: null,
         target_majors: null,
         target_careers: null,
@@ -203,7 +201,7 @@ export default function OnboardingFlow({ session }) {
         college: formData.college || null,
         major: formData.major || formData.targetMajors || null,
         career: formData.career || null, // Saves the job title / role / position
-        high_school_activities: null, // Removed high school activities/clubs for alumni
+        high_school_activities: activities.length ? activities : null,
         target_colleges: toArray(formData.targetColleges),
         target_majors: toArray(formData.targetMajors),
         target_careers: toArray(formData.targetCareers),
@@ -226,6 +224,7 @@ export default function OnboardingFlow({ session }) {
         target_colleges: toArray(formData.targetColleges),
         target_majors: toArray(formData.targetMajors),
         target_careers: toArray(formData.targetCareers),
+        high_school_activities: activities.length ? activities : null,
         post_grad_program: JSON.stringify({ avatar }),
         user_id: session?.user?.id || null,
       };
@@ -358,20 +357,7 @@ export default function OnboardingFlow({ session }) {
       // STEP 4 — Optional details that help Chaps find you
       if (step === 4) {
         return (
-          <div className="space-y-8">
-            <IdentityFields value={identity} onChange={setIdentity} />
-            <div role="group" aria-labelledby="ob-groups">
-              <p id="ob-groups" className="label">Groups to join <span className="font-normal text-ink-faint">(optional)</span></p>
-              <div className="flex flex-wrap gap-2">
-                {PRESET_GROUPS.map(g => (
-                  <button key={g.id} type="button" className="chip" aria-pressed={groups.includes(g.id)}
-                    onClick={() => setGroups(gs => gs.includes(g.id) ? gs.filter(x => x !== g.id) : [...gs, g.id])}>
-                    {g.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          <IdentityFields value={identity} onChange={setIdentity} />
         );
       }
 
@@ -753,6 +739,8 @@ export default function OnboardingFlow({ session }) {
                   />
                 </div>
               </div>
+
+              <ActivitiesPicker value={activities} onChange={setActivities} id="ob-activities" />
               </div>
 
               <ChapPicker value={avatar} onChange={setAvatar} layout="panel" />

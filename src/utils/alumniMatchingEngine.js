@@ -138,7 +138,6 @@ export function extractAlumProfile(input) {
     jobs,
     pastCompanies: jobs.filter(j => j !== currentJob).map(j => j.company).filter(Boolean),
     industry,
-    minor: meta.minor || '',
     metro: meta.metro || metroFor(locations[0] || ''),
     gender: shareIdentity ? (meta.gender || '') : '',
     background: shareIdentity ? (meta.background || '') : '',
@@ -161,6 +160,7 @@ export function scoreAlumniPair(seeker, candidate) {
     major: 0,
     location: 0,
     cohort: 0,
+    activities: 0,
   };
 
   // 1. College / Alma Mater Matching (max 35)
@@ -267,6 +267,16 @@ export function scoreAlumniPair(seeker, candidate) {
     }
   }
 
+  // 6. Same team or club at Westlake (max 8)
+  const asList = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(a => String(a).trim()).filter(Boolean);
+  const candActs = new Set(asList(candidate.activities).map(a => a.toLowerCase()));
+  const sharedActs = asList(seeker.activities).filter(a => candActs.has(a.toLowerCase()));
+  if (sharedActs.length > 0) {
+    score += 8;
+    breakdown.activities = 8;
+    threads.push(`You both did ${sharedActs.slice(0, 2).join(' and ')} at Westlake`);
+  }
+
   // If minimal overlap was detected, provide a graceful baseline thread
   if (threads.length === 0) {
     threads.push('Fellow Chap');
@@ -335,7 +345,7 @@ export async function findAlumniMatches(userProfile, options = {}) {
   const [alumniRes, mentorsRes] = await Promise.all([
     selectAll(
       'user_profiles',
-      'id, user_id, name, grad_year, email, college, major, career, company, location, post_grad_program, flow_type',
+      'id, user_id, name, grad_year, email, college, major, career, company, location, post_grad_program, flow_type, high_school_activities',
       q => q.eq('post_grad_school', 'ALUMNI_METADATA'),
     ),
     selectAll(

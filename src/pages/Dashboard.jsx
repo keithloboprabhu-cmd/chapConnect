@@ -41,6 +41,7 @@ import Circles from '../components/Circles';
 import { inCircle, circleLabel } from '../utils/circles';
 import OpenToPicker from '../components/OpenToPicker';
 import JobsEditor from '../components/JobsEditor';
+import ActivitiesPicker from '../components/ActivitiesPicker';
 import IdentityFields from '../components/IdentityFields';
 import GroupsView from '../components/GroupsView';
 import AskChap from '../components/AskChap';
@@ -201,7 +202,7 @@ export default function Dashboard({ session }) {
             identity: {
               gender: parsedMeta.gender || '', background: parsedMeta.background || '',
               shareIdentity: !!parsedMeta.shareIdentity, linkedin: parsedMeta.linkedin || '',
-              minor: parsedMeta.minor || '', mailingAddress: profileData.mailing_address || '',
+              mailingAddress: profileData.mailing_address || '',
             },
             groups: Array.isArray(parsedMeta.groups) ? parsedMeta.groups : [],
             avatar: parsedMeta.avatar || '',
@@ -432,7 +433,6 @@ export default function Dashboard({ session }) {
             : []),
           ...(profileForm.pastJobs || []).filter(j => j.company || j.role).map(j => ({ ...j, current: false })),
         ],
-        minor: profileForm.identity?.minor || null,
         linkedin: profileForm.identity?.linkedin || null,
         groups: profileForm.groups || [],
         shareIdentity: !!profileForm.identity?.shareIdentity,
@@ -1068,6 +1068,13 @@ export default function Dashboard({ session }) {
             )}
 
             <ProfileSection title="About you">
+              <div className="mb-6">
+                <ActivitiesPicker
+                  id="pf-activities"
+                  value={Array.isArray(profileForm.activities) ? profileForm.activities : String(profileForm.activities || '').split(',').map(a => a.trim()).filter(Boolean)}
+                  onChange={(activities) => setProfileForm(f => ({ ...f, activities }))}
+                />
+              </div>
               <div className="grid gap-5 sm:grid-cols-2">
                 <div>
                   <label className={labelClass}>Your Name</label>
@@ -1154,17 +1161,6 @@ export default function Dashboard({ session }) {
                       onChange={handleProfileFormChange}
                       className={inputClass}
                       placeholder="e.g. Consulting, Investment Banking (comma separated)"
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass}>High School Activities</label>
-                    <input
-                      type="text"
-                      name="activities"
-                      value={profileForm.activities || ''}
-                      onChange={handleProfileFormChange}
-                      className={inputClass}
-                      placeholder="e.g. Student Council, Golf (comma separated)"
                     />
                   </div>
                 </>

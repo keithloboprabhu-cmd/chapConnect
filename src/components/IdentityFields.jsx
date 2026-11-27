@@ -28,14 +28,10 @@ export default function IdentityFields({ value = {}, onChange }) {
         <input type="checkbox" className="mt-0.5 w-4 h-4 accent-current" checked={!!value.shareIdentity} onChange={set('shareIdentity')} />
         <span>Let other Chaps find me by gender and background, for things like “women in software”. Off unless you tick it.</span>
       </label>
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="sm:max-w-sm">
         <div>
           <label htmlFor="id-li" className="label">LinkedIn <span className="font-normal text-ink-faint">(optional)</span></label>
           <input id="id-li" type="text" inputMode="url" autoComplete="url" className="input" placeholder="linkedin.com/in/you" value={value.linkedin || ''} onChange={set('linkedin')} />
-        </div>
-        <div>
-          <label htmlFor="id-minor" className="label">Minor <span className="font-normal text-ink-faint">(optional)</span></label>
-          <input id="id-minor" type="text" className="input" placeholder="e.g. Spanish" value={value.minor || ''} onChange={set('minor')} />
         </div>
       </div>
       <div>
