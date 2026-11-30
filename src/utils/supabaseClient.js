@@ -1,16 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
+import { offlineClient } from './offlineSupabase';
 
 const supabaseUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL) || (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_URL) || '';
 const supabaseAnonKey = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_ANON_KEY) || (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_ANON_KEY) || '';
 
-if (!supabaseUrl) {
-  console.error("Missing VITE_SUPABASE_URL. Please set it in a .env file and restart the dev server.");
-}
-if (!supabaseAnonKey) {
-  console.error("Missing VITE_SUPABASE_ANON_KEY. Please set it in a .env file and restart the dev server.");
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+if (!isSupabaseConfigured) {
+  console.warn("[supabase] VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY not set — running offline. Data stays in localStorage; add a .env and restart the dev server to connect.");
 }
 
-export const supabase = supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
+export const supabase = isSupabaseConfigured ? createClient(supabaseUrl, supabaseAnonKey) : offlineClient;
 
 // PostgREST caps a plain select() at 1000 rows and gives no indication it
 // truncated — so a 1151-row table silently returns 1000. Page through with

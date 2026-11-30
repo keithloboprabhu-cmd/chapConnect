@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { popover } from '../lib/motion';
 
 export default function Autocomplete({ 
   id,
@@ -107,7 +109,7 @@ export default function Autocomplete({
   };
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div ref={containerRef} className={`relative w-full ${showSuggestions ? 'z-30' : ''}`}>
       <input
         id={id}
         type="text"
@@ -120,8 +122,17 @@ export default function Autocomplete({
         autoComplete="off"
         className="input"
       />
+      <AnimatePresence>
       {showSuggestions && (
-        <ul className="absolute z-50 w-full mt-2 bg-surface border border-rule overflow-hidden panel">
+        <motion.ul
+          key="suggestions"
+          variants={popover}
+          initial="hidden"
+          animate="show"
+          exit="exit"
+          style={{ transformOrigin: 'top' }}
+          className="absolute z-50 w-full mt-2 bg-surface border border-rule overflow-hidden panel"
+        >
           {filteredSuggestions.map((suggestion, index) => (
             <li
               key={suggestion}
@@ -133,8 +144,9 @@ export default function Autocomplete({
               {suggestion}
             </li>
           ))}
-        </ul>
+        </motion.ul>
       )}
+      </AnimatePresence>
     </div>
   );
 }

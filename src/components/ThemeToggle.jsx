@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Sun, Moon } from 'lucide-react';
+import { ease } from '../lib/motion';
+
+// Sunset over the hills: switching to dark sets the sun behind a small ridge
+// and brings the moon up from behind it; switching back reverses it. Under
+// reduced motion the two simply cross-fade (MotionConfig drops the movement).
+const rise = { duration: 0.45, ease: ease.out };
+const set = { duration: 0.35, ease: ease.in };
 
 export default function ThemeToggle({ className = '' }) {
   const [dark, setDark] = useState(
@@ -18,16 +25,30 @@ export default function ThemeToggle({ className = '' }) {
     <motion.button
       onClick={() => setDark(d => !d)}
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-      className={`btn btn-secondary btn-sm btn-icon ${className}`}
+      className={`theme-toggle btn btn-secondary btn-sm btn-icon ${className}`}
     >
-      <motion.span
-        key={dark ? 'moon' : 'sun'}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-      >
-        {dark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-      </motion.span>
+      <span className="relative block h-5 w-5" aria-hidden="true">
+        {/* The sky: the sun and moon are clipped at the ridge line. */}
+        <span className="absolute inset-x-0 top-0 h-[15px] overflow-hidden">
+          <motion.span
+            className="absolute left-[3px] top-0 block"
+            initial={false}
+            animate={dark ? { y: 16, opacity: 0, transition: set } : { y: 0, opacity: 1, transition: { ...rise, delay: 0.1 } }}
+          >
+            <Sun className="w-3.5 h-3.5" />
+          </motion.span>
+          <motion.span
+            className="absolute left-[3px] top-0 block"
+            initial={false}
+            animate={dark ? { y: 0, opacity: 1, transition: { ...rise, delay: 0.1 } } : { y: 16, opacity: 0, transition: set }}
+          >
+            <Moon className="w-3.5 h-3.5" />
+          </motion.span>
+        </span>
+        <svg viewBox="0 0 20 20" className="absolute inset-0 h-5 w-5 overflow-visible" fill="none">
+          <path d="M1 17.2C4 15.2 6.4 15 9 16.1C11.6 17.2 14.6 14.8 19 16.3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </span>
     </motion.button>
   );
 }

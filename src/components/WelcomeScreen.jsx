@@ -2,8 +2,11 @@ import React, { useState, useEffect } from 'react';
 import Magnetic from './ui/Magnetic';
 import ChapLogo from './ChapLogo';
 import ThemeControls from './ui/ThemeControls';
+import { PosterArt, Sticker, JacketStripe } from './hills';
+import { Contours } from './hills/motifs';
 import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
+import { duration, ease } from '../lib/motion';
 import { LogOut } from 'lucide-react';
 import { supabase, signOutToWelcome } from '../utils/supabaseClient';
 
@@ -33,7 +36,7 @@ export default function WelcomeScreen({ session }) {
     if (error) {
       sessionStorage.removeItem(OAUTH_RETURN_KEY);
       setSigningIn(false);
-      alert('Google sign-in failed: ' + error.message);
+      alert("Google sign-in didn't finish. Try again, or sign in with your email below.");
     }
     // On success Supabase redirects to Google, then back to the app.
   };
@@ -92,7 +95,7 @@ export default function WelcomeScreen({ session }) {
   const rise = (delay) => ({
     initial: reduce ? false : { opacity: 0, y: 18 },
     animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.55, delay, ease: [0.16, 1, 0.3, 1] },
+    transition: { duration: duration.slow, delay, ease: ease.out },
   });
 
   const fieldClass = 'input h-12';
@@ -101,38 +104,36 @@ export default function WelcomeScreen({ session }) {
     <div className="min-h-[100dvh] lg:grid lg:grid-cols-12">
       {/* LEFT: the navy field, grounded on real photography pushed into the brand
           hue. Mobile: stacks first, reduced height. */}
-      <section className="navy-field relative lg:col-span-7 xl:col-span-7 flex flex-col overflow-hidden">
-        <div className="flex flex-1 flex-col justify-between gap-5 px-6 pt-6 pb-7 sm:gap-12 sm:px-12 sm:pt-14 sm:pb-8 lg:gap-16 lg:px-16 lg:pt-16">
+      <section className="relative lg:col-span-7 xl:col-span-7 flex flex-col overflow-hidden bg-[#F6E9CC] text-[#102047] min-h-[560px] sm:min-h-[680px] lg:min-h-[100dvh]">
+        <PosterArt name="hero" breeze="load" className="birds-clear absolute inset-0 w-full h-full" label="Illustrated Hill Country at sunset: the Pennybacker Bridge spanning Lake Austin between limestone bluffs, live oaks and cedar on the ridges, bluebonnets in front." />
+        <div className="grain" aria-hidden="true" />
+        <div className="relative z-[1] flex flex-col gap-5 px-6 pt-6 pb-7 sm:gap-6 sm:px-12 sm:pt-8 lg:gap-10 lg:px-16 lg:pt-14">
         <motion.div {...rise(0.05)} className="flex items-center justify-between gap-4">
-          <p className="text-sm text-on-navy-muted">Eanes ISD, Westlake High School</p>
+          <p className="text-sm text-[#3A4560]"><span className="hidden sm:inline">Eanes ISD, </span>Westlake High School</p>
           <ThemeControls />
         </motion.div>
 
-        <div className="sm:py-10 lg:py-0">
+        {/* On tablets the poster is drawn to the panel height, so the type
+            stays tight to the top to finish above the ridges. */}
+        <div className="hero-copy">
           <motion.div {...rise(0.08)}>
-            <ChapLogo onNavy className="mb-6 h-12 w-auto sm:h-16" />
+            <ChapLogo className="mb-5 h-12 w-auto sm:h-14" />
+            <Sticker className="block mb-2 text-lg sm:text-[21px]">Pride of the Hills</Sticker>
           </motion.div>
           <motion.h1
             {...rise(0.12)}
-            className="wordmark text-[2.75rem] leading-[0.95] sm:text-6xl lg:text-display text-on-navy"
+            className="hero-h1 wordmark text-[2.75rem] leading-[0.95] sm:text-6xl lg:text-display"
           >
             ChapConnect
           </motion.h1>
 
           <motion.span
             aria-hidden="true"
-            className="mt-6 block h-0.5 w-24 origin-left bg-accent-navy sm:mt-8 sm:w-32"
+            className="mt-5 block h-1 w-24 origin-left bg-westlake-red sm:mt-6 sm:w-32"
             initial={reduce ? false : { scaleX: 0 }}
             animate={{ scaleX: 1 }}
-            transition={{ delay: 0.35, duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ delay: 0.35, duration: 0.7, ease: ease.out }}
           />
-
-          <motion.p
-            {...rise(0.5)}
-            className="mt-6 max-w-md text-base leading-relaxed text-on-navy sm:mt-8 sm:text-lg"
-          >
-            Whatever you&apos;re about to do, a Chap has already done it. Go find them.
-          </motion.p>
         </div>
 
         </div>
@@ -142,31 +143,26 @@ export default function WelcomeScreen({ session }) {
         <motion.div
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.9, delay: 0.3, ease: 'easeOut' }}
-          className="duotone hidden w-full shrink-0 sm:block sm:h-52 lg:h-[38vh]"
+          transition={{ duration: duration.slow, delay: 0.3, ease: ease.out }}
+          className="mt-auto relative z-[1]"
         >
-          <img
-            src="/WHSfield.jpg"
-            alt=""
-            aria-hidden="true"
-            width={1200}
-            height={630}
-            loading="eager"
-            fetchPriority="high"
-          />
+          <JacketStripe />
         </motion.div>
       </section>
 
-      {/* RIGHT: the task. Quiet ground so the field opposite stays the peak. */}
-      <section className="lg:col-span-5 flex items-center bg-canvas px-6 py-9 sm:px-12 sm:py-14 lg:px-14">
+      {/* RIGHT: the task. Quiet ground so the field opposite stays the peak;
+          faint contour lines, like the back of a trail map, keep it from
+          reading as an empty form. */}
+      <section className="relative overflow-hidden lg:col-span-5 flex items-center bg-canvas px-6 py-9 sm:px-12 sm:py-14 lg:px-14">
+        <Contours className="absolute inset-0 h-full w-full text-ink/[0.08]" />
         <motion.div
           initial={reduce ? false : { opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-sm mx-auto"
+          transition={{ duration: 0.5, delay: 0.2, ease: ease.out }}
+          className="relative w-full max-w-sm mx-auto"
         >
           <h2 className="font-heading text-3xl font-semibold text-ink tracking-tight">Join or sign in</h2>
-          <p className="mt-2 text-ink-muted">For Westlake graduates. Find Chaps from your class, your college, your city or your line of work, and message them.</p>
+          <p className="mt-2 text-ink-muted">For Westlake alumni and current students. Find Chaps by class, college, city or line of work, and message them.</p>
 
           {isGoogleSession && (
             <div className="mt-8 flex items-center justify-between gap-3 border border-rule bg-sunken px-4 py-3 panel">

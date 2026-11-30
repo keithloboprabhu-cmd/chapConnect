@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import GrowBar from '../components/motion/GrowBar';
+import AnimatedNumber from '../components/motion/AnimatedNumber';
+import { RowSkeleton, Skeleton } from '../components/ui/Skeleton';
+import { fadeUp, staggerDelay, transition } from '../lib/motion';
 import { supabase, selectAll } from '../utils/supabaseClient';
 import ContactDrawer from '../components/ContactDrawer';
 import DonationModal from '../components/DonationModal';
@@ -144,16 +148,11 @@ function TrendTable({ cols, rows, empty = 'Not enough data yet.' }) {
 
 // Horizontal proportional bar. No filled background track: the bar itself is
 // the whole signal, and a heavy grey track behind it is dashboard clutter.
+// It grows from the left with scaleX (GrowBar), so nothing reflows.
 function Bar({ value, max, color = 'var(--series-1)' }) {
   return (
     <div className="h-1.5 w-full min-w-[60px] overflow-hidden">
-      <motion.div
-        className="h-full panel"
-        style={{ backgroundColor: color }}
-        initial={{ width: 0 }}
-        animate={{ width: `${max > 0 ? (value / max) * 100 : 0}%` }}
-        transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      />
+      <GrowBar fraction={max > 0 ? value / max : 0} className="h-full panel" style={{ backgroundColor: color }} />
     </div>
   );
 }
@@ -416,8 +415,8 @@ export default function AdminCRM() {
   return (
     <div className="min-h-[100dvh] py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <button onClick={() => navigate('/')} className="flex items-center space-x-2 text-ink-muted font-medium tracking-wide text-sm hover:text-ink transition-colors cursor-pointer">
-          <ArrowLeft className="w-5 h-5" /><span>Exit Admin</span>
+        <button type="button" onClick={() => navigate('/')} className="flex min-h-11 items-center space-x-2 text-ink-muted font-medium tracking-wide text-sm hover:text-ink transition-colors cursor-pointer">
+          <ArrowLeft className="w-5 h-5" aria-hidden="true" /><span>Exit admin</span>
         </button>
         <div className="flex items-center gap-3">
           <ThemeControls />
@@ -427,14 +426,14 @@ export default function AdminCRM() {
 
       {/* Header */}
       <motion.div
-        initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: 'easeOut' }}
+        variants={fadeUp} custom={0} initial="hidden" animate="show"
         className="gradient-brand border border-white/10 p-8 text-white mb-6"
       >
         <div className="inline-flex items-center space-x-2 bg-white/15 border border-white/20 px-3 py-1 text-xs font-medium tracking-wide mb-3">
-          <ShieldCheck className="w-3.5 h-3.5" /><span>Admin Access</span>
+          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /><span>Admin access</span>
         </div>
         <h1 className="text-4xl font-semibold tracking-tight">Alumni CRM</h1>
-        <p className="text-white/80 font-medium text-sm mt-1">Manage the network, track engagement, and grow donations, all in one place.</p>
+        <p className="text-white/80 font-medium text-sm mt-1">Records, gifts and matching for the Westlake alumni office.</p>
       </motion.div>
 
       {/* Tabs */}
@@ -456,10 +455,23 @@ export default function AdminCRM() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-24"><Loader2 className="w-10 h-10 text-ink-faint animate-spin" /></div>
+        // Skeleton in the overview's shape: headline figure, three tiles, two charts.
+        <div className="space-y-8" aria-busy="true" aria-label="Loading the CRM">
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Skeleton className="h-44 lg:row-span-2 lg:h-auto" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+            <Skeleton className="h-24" />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Skeleton className="h-64" />
+            <Skeleton className="h-64" />
+          </div>
+        </div>
       ) : (
         <AnimatePresence mode="wait">
-          <motion.div key={view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.25 }}>
+          <motion.div key={view} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: transition.base }} exit={{ opacity: 0, y: -8, transition: transition.exit }}>
 
             {/* ===================== OVERVIEW ===================== */}
             {view === 'overview' && (
@@ -468,8 +480,7 @@ export default function AdminCRM() {
                     three supporting, and the roster counts as a compact strip. */}
                 <div className="grid gap-4 lg:grid-cols-3">
                   <motion.div
-                    initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3 }}
+                    variants={fadeUp} custom={0} initial="hidden" animate="show"
                     className="navy-field panel p-6 lg:row-span-2 flex flex-col justify-between"
                   >
                     <div className="flex items-center justify-between">
@@ -477,32 +488,34 @@ export default function AdminCRM() {
                       <TrendingUp className="w-4 h-4 text-on-navy-muted" strokeWidth={1.75} />
                     </div>
                     <div>
+                      {/* The overview's one moment: the headline figures count up. */}
                       <div className="font-heading text-4xl lg:text-5xl font-semibold text-on-navy tabular">
-                        {money(stats.raised)}
+                        <AnimatedNumber value={stats.raised} format={money} />
                       </div>
                       <div className="mt-3 flex items-baseline gap-2 text-sm text-on-navy-muted">
-                        <span className="tabular text-heritage-on-navy font-medium">{stats.gifts}</span>
+                        <AnimatedNumber value={stats.gifts} className="text-heritage-on-navy font-medium" />
                         <span>gifts from</span>
-                        <span className="tabular text-heritage-on-navy font-medium">{stats.donors}</span>
+                        <AnimatedNumber value={stats.donors} className="text-heritage-on-navy font-medium" />
                         <span>donors</span>
                       </div>
                     </div>
                   </motion.div>
 
                   {[
-                    { label: 'Average gift', value: money(stats.avg) },
+                    { label: 'Average gift', value: stats.avg, format: money },
                     { label: 'Donors', value: stats.donors },
                     { label: 'Gifts on record', value: stats.gifts },
                     { label: 'Registered alumni', value: stats.alumni },
                   ].map((s2, i) => (
                     <motion.div
                       key={s2.label}
-                      initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: 0.05 + i * 0.04, duration: 0.3 }}
+                      variants={fadeUp} custom={staggerDelay(i + 1, 0.04)} initial="hidden" animate="show"
                       className="bg-surface border border-rule panel p-5"
                     >
                       <span className="text-sm text-ink-faint">{s2.label}</span>
-                      <div className="mt-1 font-heading text-2xl font-semibold text-ink tabular">{s2.value}</div>
+                      <div className="mt-1 font-heading text-2xl font-semibold text-ink tabular">
+                        <AnimatedNumber value={s2.value} format={s2.format} />
+                      </div>
                     </motion.div>
                   ))}
                 </div>
@@ -524,14 +537,13 @@ export default function AdminCRM() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                   {/* Giving by year */}
                   <div className="bg-surface border border-rule p-6 panel">
-                    <h3 className="font-medium text-ink mb-5">Giving by Year</h3>
+                    <h3 className="font-medium text-ink mb-5">Giving by year</h3>
                     {yearData.length === 0 ? <p className="text-sm text-ink-faint">No donations yet.</p> : (
                       <div className="flex items-end gap-4 h-44" role="img" aria-label={`Giving by year: ${yearData.map(d => `${d.label} ${money(d.value)}`).join(', ')}`}>
-                        {yearData.map((d) => (
+                        {yearData.map((d, i) => (
                           <div key={d.label} className="flex-1 flex flex-col items-center justify-end h-full">
                             <span className="text-xs font-medium text-ink-muted mb-1" style={{ fontVariantNumeric: 'tabular-nums' }}>{money(d.value)}</span>
-                            <motion.div title={`${d.label}: ${money(d.value)}`} className="w-full bg-ink"
-                              initial={{ height: 0 }} animate={{ height: `${(d.value / maxYear) * 100}%` }} transition={{ duration: 0.3, ease: 'easeOut' }} style={{ minHeight: 4 }} />
+                            <GrowBar vertical index={i} fraction={d.value / maxYear} minPx={4} title={`${d.label}: ${money(d.value)}`} className="w-full bg-ink" />
                             <span className="text-xs font-medium text-ink-faint mt-2">{d.label}</span>
                           </div>
                         ))}
@@ -541,7 +553,7 @@ export default function AdminCRM() {
 
                   {/* By campaign */}
                   <div className="bg-surface border border-rule p-6 panel">
-                    <h3 className="font-medium text-ink mb-5">Giving by Campaign</h3>
+                    <h3 className="font-medium text-ink mb-5">Giving by campaign</h3>
                     <div className="space-y-3">
                       {campaignData.map((d, i) => (
                         <div key={d.label}>
@@ -550,8 +562,7 @@ export default function AdminCRM() {
                             <span className="text-ink-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>{money(d.value)}</span>
                           </div>
                           <div className="h-1.5 overflow-hidden">
-                            <motion.div className="h-full" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }}
-                              initial={{ width: 0 }} animate={{ width: `${(d.value / maxCamp) * 100}%` }} transition={{ duration: 0.6, delay: i * 0.05 }} />
+                            <GrowBar index={i} fraction={d.value / maxCamp} className="h-full" style={{ backgroundColor: CHART_COLORS[i % CHART_COLORS.length] }} />
                           </div>
                         </div>
                       ))}
@@ -561,7 +572,7 @@ export default function AdminCRM() {
 
                 {/* Top donors */}
                 <div className="bg-surface border border-rule p-6 panel">
-                  <h3 className="font-medium text-ink mb-5">Top Donors</h3>
+                  <h3 className="font-medium text-ink mb-5">Top donors</h3>
                   {topDonors.length === 0 ? <p className="text-sm text-ink-faint">No donations yet.</p> : (
                     <div className="space-y-3">
                       {topDonors.map((d, i) => (
@@ -569,7 +580,7 @@ export default function AdminCRM() {
                           <span className="w-6 text-sm font-medium text-ink-faint" style={{ fontVariantNumeric: 'tabular-nums' }}>{i + 1}</span>
                           <button onClick={() => setDrawer(contactsById[d.id])} className="w-40 shrink-0 text-left text-sm font-medium text-ink truncate hover:text-ink cursor-pointer">{d.name}</button>
                           <div className="flex-1 h-1.5 overflow-hidden">
-                            <motion.div className="h-full bg-[var(--series-2)]" initial={{ width: 0 }} animate={{ width: `${(d.value / maxTop) * 100}%` }} transition={{ duration: 0.6, delay: i * 0.05 }} />
+                            <GrowBar index={i} fraction={d.value / maxTop} className="h-full bg-[var(--series-2)]" />
                           </div>
                           <span className="w-20 text-right text-sm font-medium text-ink-muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{money(d.value)}</span>
                         </div>
@@ -601,10 +612,10 @@ export default function AdminCRM() {
 
                   {/* Auto-generated takeaways */}
                   {headlines.length > 0 && (
-                    <Panel title="What the giving data says" subtitle="Recomputed from the gifts on record. not hand-written copy." Icon={LineChart}>
+                    <Panel title="What the giving data says" subtitle="Recomputed from the gifts on record, not written by hand." Icon={LineChart}>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {headlines.map((h, i) => (
-                          <motion.div key={h.label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
+                          <motion.div key={h.label} variants={fadeUp} custom={staggerDelay(i, 0.04)} initial="hidden" animate="show"
                             className="border border-rule p-4">
                             <div className="text-xs font-medium tracking-wide text-ink-faint">{h.label}</div>
                             <div className="text-lg font-semibold text-ink mt-1">{h.value}</div>
@@ -618,7 +629,7 @@ export default function AdminCRM() {
                   {/* LYBUNT. the call list */}
                   {lapsed.lybunt.length > 0 && (
                     <Panel
-                      title={`Lapsed donors. call list (LYBUNT ${lapsed.prior} → ${lapsed.current})`}
+                      title={`Lapsed donors to call (LYBUNT ${lapsed.prior} → ${lapsed.current})`}
                       subtitle={`Gave in ${lapsed.prior}, nothing yet in ${lapsed.current}. They have already said yes once, which makes this the cheapest money on the board to win back.`}
                       Icon={PhoneCall}>
                       <div className="flex flex-wrap gap-4 mb-5">
@@ -659,7 +670,7 @@ export default function AdminCRM() {
                   )}
 
                   {/* Class cohorts */}
-                  <Panel title="Giving by class year" subtitle="Five-year cohorts. Participation is donors ÷ alumni on record. the number that shows engagement independent of wealth."
+                  <Panel title="Giving by class year" subtitle="Five-year cohorts. Participation is donors ÷ alumni on record: the number that shows engagement independent of wealth."
                     Icon={GraduationCap}>
                     <TrendTable
                       rows={cohortData.filter(c => c.people > 0)}
@@ -680,7 +691,7 @@ export default function AdminCRM() {
                   </Panel>
 
                   {/* Campaign performance */}
-                  <Panel title="Campaign performance" subtitle="Biggest total isn't the same as most effective. compare average gift (capacity reached) against donors (reach) and repeat rate (stickiness)."
+                  <Panel title="Campaign performance" subtitle="Biggest total isn't the same as most effective. Compare average gift (capacity reached) against donors (reach) and repeat rate (stickiness)."
                     Icon={TrendingUp}>
                     <TrendTable
                       rows={campaignPerf}
@@ -720,14 +731,13 @@ export default function AdminCRM() {
                     </Panel>
 
                     {/* Seasonality */}
-                    <Panel title="When gifts arrive" subtitle="All years combined. Peaks are where appeals already land. and troughs are open calendar space."
+                    <Panel title="When gifts arrive" subtitle="All years combined. Peaks are where appeals already land, and troughs are open calendar space."
                       Icon={CalendarDays}>
                       <div className="flex items-end gap-1.5 h-40" role="img"
                         aria-label={`Giving by month: ${monthData.map(m => `${m.key} ${money(m.total)}`).join(', ')}`}>
-                        {monthData.map(m => (
+                        {monthData.map((m, i) => (
                           <div key={m.key} className="flex-1 flex flex-col items-center justify-end h-full">
-                            <motion.div title={`${m.key}: ${money(m.total)} across ${m.gifts} gifts`} className="w-full bg-ink"
-                              initial={{ height: 0 }} animate={{ height: `${(m.total / maxMonth) * 100}%` }} transition={{ duration: 0.3, ease: 'easeOut' }} style={{ minHeight: 2 }} />
+                            <GrowBar vertical index={i} fraction={m.total / maxMonth} minPx={2} title={`${m.key}: ${money(m.total)} across ${m.gifts} gifts`} className="w-full bg-ink" />
                             <span className="text-xs font-medium text-ink-faint mt-1.5">{m.key[0]}</span>
                           </div>
                         ))}
@@ -762,7 +772,7 @@ export default function AdminCRM() {
                     </Panel>
 
                     {/* Career field */}
-                    <Panel title="Giving by career field" subtitle="Inferred from each person's real career/position text. Students are kept separate. folding them in would drag every average down and hide which fields actually give."
+                    <Panel title="Giving by career field" subtitle="Inferred from each person's real career/position text. Students are kept separate: folding them in would drag every average down and hide which fields actually give."
                       Icon={Briefcase}>
                       <TrendTable
                         rows={industryData}
@@ -797,7 +807,7 @@ export default function AdminCRM() {
                     </Panel>
 
                     {/* Methods */}
-                    <Panel title="How people give" subtitle="Payment mix tracks gift size. stock and wire signal major-gift capacity worth a personal ask."
+                    <Panel title="How people give" subtitle="Payment mix tracks gift size: stock and wire signal major-gift capacity worth a personal ask."
                       Icon={CreditCard}>
                       <TrendTable
                         rows={methodData}
@@ -819,7 +829,9 @@ export default function AdminCRM() {
             {/* ===================== MATCHING ===================== */}
             {view === 'matching' && (() => {
               if (!matchData) return (
-                <div className="flex items-center justify-center py-24"><Loader2 className="w-10 h-10 text-ink-faint animate-spin" /></div>
+                <div className="bg-surface border border-rule panel divide-y divide-rule" aria-busy="true" aria-label="Loading matching data">
+                  {[0, 1, 2, 3].map(i => <RowSkeleton key={i} />)}
+                </div>
               );
               if (matchData.error) return (
                 <div className="bg-sunken border border-rule p-4 text-sm text-bad panel">
@@ -1241,7 +1253,7 @@ export default function AdminCRM() {
                     }}
                     className="bg-surface border border-rule p-6 panel space-y-4 shadow-sm"
                   >
-                    <h3 className="font-semibold text-ink text-base">Create Alumni News Post</h3>
+                    <h3 className="font-semibold text-ink text-base">Post to Alumni News</h3>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-ink-faint mb-1">Title</label>
@@ -1386,7 +1398,7 @@ export default function AdminCRM() {
                             <td className="px-4 py-3 text-right">
                               <button
                                 onClick={() => {
-                                  if (window.confirm(`Delete post "${post.title}"?`)) {
+                                  if (window.confirm(`Delete "${post.title}"? It comes off the News tab for everyone and can't be undone.`)) {
                                     deleteBoardPost(post.id);
                                     setBoardPosts(getBoardPosts());
                                   }
@@ -1416,18 +1428,11 @@ export default function AdminCRM() {
         </AnimatePresence>
       )}
 
-      <AnimatePresence>
-        {drawer && (
-          <ContactDrawer key="drawer" contact={drawer} onClose={() => setDrawer(null)} onChanged={changed}
-            onAddDonation={(c) => setModal({ fixedContact: c })} onDelete={deleteContact} />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {modal && (
-          <DonationModal key="modal" contacts={contacts || []} fixedContact={modal.fixedContact || null}
-            onClose={() => setModal(null)} onSave={saveDonation} />
-        )}
-      </AnimatePresence>
+      {/* Both stay mounted so they can animate out after closing. */}
+      <ContactDrawer contact={drawer} onClose={() => setDrawer(null)} onChanged={changed}
+        onAddDonation={(c) => setModal({ fixedContact: c })} onDelete={deleteContact} />
+      <DonationModal open={Boolean(modal)} contacts={contacts || []} fixedContact={modal?.fixedContact || null}
+        onClose={() => setModal(null)} onSave={saveDonation} />
     </div>
   );
 }

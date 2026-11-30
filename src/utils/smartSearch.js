@@ -1,31 +1,11 @@
 import { FIELD_MAP, METRO_NAMES, metroFor } from './alumniMatchingEngine.js';
 import { canonicalSchool } from './affinityTaxonomy.js';
 
-// Turns a plain-English search ("Indian male at Google who went to Arkansas")
+// Turns a plain-English search ("software at Google who went to Arkansas")
 // into structured filters. It runs in the browser with no API key: words are
 // matched against the directory's own companies, colleges and cities, plus a
-// small vocabulary for fields, gender and background. Anything it cannot place
+// small vocabulary for fields. Anything it cannot place
 // stays as free text and is matched against names, roles and schools.
-
-const GENDER = {
-  female: ['women', 'woman', 'female', 'females', 'girls', 'she', 'her'],
-  male: ['men', 'man', 'male', 'males', 'guys', 'he', 'him'],
-  'non-binary': ['non-binary', 'nonbinary', 'enby'],
-};
-
-// Background words map to the options alumni can choose in their profile.
-export const BACKGROUNDS = ['Asian', 'South Asian', 'Black', 'Hispanic or Latino', 'Middle Eastern or North African', 'Native American', 'Pacific Islander', 'White', 'Multiracial'];
-const BACKGROUND_WORDS = {
-  'South Asian': ['indian', 'south asian', 'pakistani', 'bangladeshi', 'sri lankan', 'nepali', 'desi'],
-  Asian: ['asian', 'chinese', 'korean', 'japanese', 'vietnamese', 'filipino', 'taiwanese'],
-  Black: ['black', 'african american', 'african'],
-  'Hispanic or Latino': ['hispanic', 'latino', 'latina', 'latinx', 'latine', 'mexican'],
-  'Middle Eastern or North African': ['middle eastern', 'arab', 'persian', 'iranian', 'lebanese'],
-  'Native American': ['native american', 'indigenous'],
-  'Pacific Islander': ['pacific islander', 'hawaiian'],
-  White: ['white', 'caucasian'],
-  Multiracial: ['multiracial', 'mixed race', 'biracial'],
-};
 
 export const INDUSTRIES = {
   software: 'Software', finance: 'Finance', consulting: 'Consulting', healthcare: 'Healthcare',
@@ -55,16 +35,6 @@ export function parseSmartQuery(query, candidates = []) {
     const y = year[1] || year[3] || (year[2] && `20${year[2]}`);
     add('gradYear', y, `Class of ${y}`);
     text = text.replace(year[0], ' ');
-  }
-
-  // Background before gender, so "indian male" keeps both.
-  for (const [bg, words] of Object.entries(BACKGROUND_WORDS)) {
-    const w = words.find(x => has(text, x));
-    if (w) { add('background', bg); take(w); break; }
-  }
-  for (const [g, words] of Object.entries(GENDER)) {
-    const w = words.find(x => has(text, x));
-    if (w) { add('gender', g, g === 'female' ? 'Women' : g === 'male' ? 'Men' : 'Non-binary'); take(w); break; }
   }
 
   // Companies, colleges and cities straight from the directory, longest first
@@ -114,8 +84,6 @@ export function parseSmartQuery(query, candidates = []) {
 /** Does an alum pass every parsed filter? */
 export function matchesSmart(c, filters, rest) {
   if (filters.gradYear && String(c.gradYear) !== String(filters.gradYear)) return false;
-  if (filters.background && c.background !== filters.background) return false;
-  if (filters.gender && c.gender !== filters.gender) return false;
   if (filters.company) {
     const co = filters.company.toLowerCase();
     if (![c.company, ...(c.pastCompanies || [])].some(x => String(x || '').toLowerCase() === co)) return false;

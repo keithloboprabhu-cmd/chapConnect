@@ -1,5 +1,6 @@
 import { selectAll } from './supabaseClient.js';
 import { canonicalSchool, COLLEGE_TIERS, KEYWORDS_BY_BLOCK } from './affinityTaxonomy.js';
+import { toList, tagKey } from './westlakeHighlights.js';
 
 // Field taxonomy keywords for domain matching
 const FIELD_MAP = {
@@ -113,9 +114,6 @@ export function extractAlumProfile(input) {
   const currentJob = jobs.find(j => j.current) || jobs[0] || null;
   const industry = meta.industry || currentJob?.industry || detectField([currentJob?.role, currentJob?.company, raw.career].join(' ')) || '';
 
-  // Identity is opt-in: it is only searchable when the alum chose to share it.
-  const shareIdentity = !!meta.shareIdentity;
-
   return {
     id: raw.id || raw.user_id,
     sourceId: raw.id,
@@ -132,16 +130,26 @@ export function extractAlumProfile(input) {
     company,
     location: locations[0] || '',
     gradYear,
-    activities: raw.high_school_activities || raw.activities || [],
+    activities: toList(raw.high_school_activities || raw.activities),
+    classes: toList(raw.favorite_classes || raw.classes),
+    highlight: meta.westlakeHighlight || '',
     avatar: meta.avatar || '',   // "color:look" mascot Chap, when they picked one
     openTo: Array.isArray(meta.openTo) ? meta.openTo : [],
     jobs,
     pastCompanies: jobs.filter(j => j !== currentJob).map(j => j.company).filter(Boolean),
     industry,
     metro: meta.metro || metroFor(locations[0] || ''),
-    gender: shareIdentity ? (meta.gender || '') : '',
-    background: shareIdentity ? (meta.background || '') : '',
+    // Students only: cities they might live in after college.
+    targetCities: toList(meta.targetCities),
     groups: Array.isArray(meta.groups) ? meta.groups : [],
+    // For the profile drawer: the undergrad school on its own, and further
+    // study as {school, degree, year}. Older profiles only have the one-line
+    // labels, which become entries with just a school.
+    undergrad: String(meta.undergradCollege || raw.college || raw.undergraduate_education || '').trim(),
+    gradPrograms: (Array.isArray(meta.education) && meta.education.length
+      ? meta.education
+      : [meta.firstGrad || raw.first_grad_education, meta.secondGrad || raw.second_grad_education].filter(Boolean).map(s => ({ school: String(s).trim() }))
+    ).filter(g => g && (g.school || g.degree)),
     linkedin: meta.linkedin || '',
     prominentConnector: !!(meta.prominentConnector || raw.is_prominent_connector),
     isStudent: raw.flow_type === 'student',
@@ -161,6 +169,7 @@ export function scoreAlumniPair(seeker, candidate) {
     location: 0,
     cohort: 0,
     activities: 0,
+    classes: 0,
   };
 
   // 1. College / Alma Mater Matching (max 35)
@@ -168,7 +177,9 @@ export function scoreAlumniPair(seeker, candidate) {
   const candCanonSchools = candidate.schools.map(canonicalSchool).filter(Boolean);
   const sharedCanon = seekerCanonSchools.filter(s => candCanonSchools.includes(s));
 
-  if (sharedCanon.length > 0 || (seeker.primarySchool && candidate.primarySchool && seeker.primarySchool.toLowerCase() === candidate.primarySchool.toLowerCase())) {
+  // Both need a real college listed; "University" is only a display fallback.
+  const bothHaveCollege = seeker.schools.length > 0 && candidate.schools.length > 0;
+  if (bothHaveCollege && (sharedCanon.length > 0 || seeker.primarySchool.toLowerCase() === candidate.primarySchool.toLowerCase())) {
     score += 35;
     breakdown.college = 35;
     threads.push(`You both went to ${candidate.primarySchool || seeker.primarySchool}`);
@@ -248,6 +259,20 @@ export function scoreAlumniPair(seeker, candidate) {
       threads.push(`You're both in ${candidate.location}`);
     }
   }
+  // A student's "might live there after college" cities count for a little less.
+  if (!breakdown.location && candLoc && seeker.targetCities?.length) {
+    const candCity = candLoc.split(',')[0].trim();
+    const candMetro = candidate.metro || metroFor(candidate.location);
+    const hit = seeker.targetCities.find((c) => {
+      const city = normalize(c).split(',')[0].trim();
+      return city && (candLoc.includes(city) || city.includes(candCity) || (candMetro && metroFor(c) === candMetro));
+    });
+    if (hit) {
+      score += 6;
+      breakdown.location = 6;
+      threads.push(`Lives in ${candidate.location}, a city you're considering`);
+    }
+  }
 
   // 5. Grad Year / Era Proximity (max 5)
   if (seeker.gradYear && candidate.gradYear) {
@@ -269,17 +294,26 @@ export function scoreAlumniPair(seeker, candidate) {
 
   // 6. Same team or club at Westlake (max 8)
   const asList = (v) => (Array.isArray(v) ? v : String(v || '').split(',')).map(a => String(a).trim()).filter(Boolean);
-  const candActs = new Set(asList(candidate.activities).map(a => a.toLowerCase()));
-  const sharedActs = asList(seeker.activities).filter(a => candActs.has(a.toLowerCase()));
+  const candActs = new Set(asList(candidate.activities).map(tagKey));
+  const sharedActs = asList(seeker.activities).filter(a => candActs.has(tagKey(a)));
   if (sharedActs.length > 0) {
     score += 8;
     breakdown.activities = 8;
     threads.push(`You both did ${sharedActs.slice(0, 2).join(' and ')} at Westlake`);
   }
 
+  // 7. Same favourite class (max 4)
+  const candClasses = new Set(asList(candidate.classes).map(tagKey));
+  const sharedClasses = asList(seeker.classes).filter(c => candClasses.has(tagKey(c)));
+  if (sharedClasses.length > 0) {
+    score += 4;
+    breakdown.classes = 4;
+    threads.push(`You both loved ${sharedClasses[0]}`);
+  }
+
   // If minimal overlap was detected, provide a graceful baseline thread
   if (threads.length === 0) {
-    threads.push('Fellow Chap');
+    threads.push('Westlake grad, like you');
     score = 15;
   }
 
@@ -345,7 +379,7 @@ export async function findAlumniMatches(userProfile, options = {}) {
   const [alumniRes, mentorsRes] = await Promise.all([
     selectAll(
       'user_profiles',
-      'id, user_id, name, grad_year, email, college, major, career, company, location, post_grad_program, flow_type, high_school_activities',
+      'id, user_id, name, grad_year, email, college, major, career, company, location, post_grad_program, flow_type, high_school_activities, favorite_classes',
       q => q.eq('post_grad_school', 'ALUMNI_METADATA'),
     ),
     selectAll(

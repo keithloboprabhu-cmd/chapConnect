@@ -1,11 +1,23 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import Dialog from './ui/Dialog';
 import { X, DollarSign } from 'lucide-react';
 import { CAMPAIGNS, METHODS } from '../utils/crmStore';
 
 // Add-a-donation modal. `contacts` is the full list for the searchable picker.
 // `fixedContact` pre-selects & locks a contact (used from the detail drawer).
-export default function DonationModal({ contacts = [], fixedContact = null, onClose, onSave }) {
+// Keep it mounted and drive it with `open` so it can animate out; the contact
+// it opened with is kept for the length of that exit.
+export default function DonationModal({ open, fixedContact = null, onClose, ...rest }) {
+  const [lastContact, setLastContact] = useState(fixedContact);
+  if (open && fixedContact !== lastContact) setLastContact(fixedContact);
+  return (
+    <Dialog open={open} onClose={onClose} label="Log donation" className="w-full max-w-md bg-surface border border-rule p-6 panel">
+      <DonationForm fixedContact={open ? fixedContact : lastContact} onClose={onClose} {...rest} />
+    </Dialog>
+  );
+}
+
+function DonationForm({ contacts = [], fixedContact = null, onClose, onSave }) {
   const [form, setForm] = useState({
     contactName: fixedContact?.name || '',
     amount: '',
@@ -33,17 +45,7 @@ export default function DonationModal({ contacts = [], fixedContact = null, onCl
   const input = 'w-full px-4 py-2.5 border border-rule focus:outline-none focus:border-action bg-sunken font-medium panel';
 
   return (
-    <motion.div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/60"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ scale: 0.94, opacity: 0 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-surface border border-rule p-6 panel"
-      >
+    <>
         <div className="flex items-center justify-between mb-5">
           <h3 className="text-xl font-semibold text-ink flex items-center gap-2">
             <DollarSign className="w-5 h-5 text-good" /> Log Donation
@@ -99,10 +101,9 @@ export default function DonationModal({ contacts = [], fixedContact = null, onCl
 
           <div className="flex gap-3 pt-2">
             <button type="button" onClick={onClose} className="flex-1 py-2.5 border border-rule font-medium text-ink-muted cursor-pointer hover:bg-sunken rounded-slight">Cancel</button>
-            <button type="submit" className="flex-1 py-2.5 bg-signal-good text-white font-medium cursor-pointer">Save Donation</button>
+            <button type="submit" className="flex-1 py-2.5 bg-signal-good text-white font-medium cursor-pointer">Save donation</button>
           </div>
         </form>
-      </motion.div>
-    </motion.div>
+    </>
   );
 }

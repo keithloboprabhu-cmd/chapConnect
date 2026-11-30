@@ -1,11 +1,18 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { useState, useEffect, useRef } from 'react';
+import { Sticker } from './hills';
+import { PostageStamp } from './hills/motifs';
+import { AnimatePresence, motion, useReducedMotion, useScroll } from 'framer-motion';
+import { fadeUp, listItem, spring, staggerDelay } from '../lib/motion';
 import { ArrowRight, Pin, ExternalLink, X } from 'lucide-react';
 import { getBoardPosts, initMessageBoard } from '../utils/messageBoardStore';
 import { artFor } from '../utils/newsArt';
 import ChapEmpty from './ChapEmpty';
+import Dialog from './ui/Dialog';
+import SegmentedControl from './ui/SegmentedControl';
 
 const CATEGORIES = ['All', 'Alumni Magazine', 'Spotlight', 'Events', 'Campus News'];
+// How each filter reads in its empty state: "No events yet", not "No events stories yet".
+const EMPTY_NAME = { All: 'stories', 'Alumni Magazine': 'magazine issues', Spotlight: 'spotlights', Events: 'events', 'Campus News': 'campus news' };
 
 
 // Category and date on one line, above a headline.
@@ -35,13 +42,10 @@ export default function MessageBoard() {
     });
   }, []);
 
-  // Escape closes an open story.
-  useEffect(() => {
-    if (!activeStory) return;
-    const onKey = (e) => { if (e.key === 'Escape') setActiveStory(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [activeStory]);
+  // The dialog finishes animating out after activeStory is cleared, so keep the
+  // last story to draw during that exit. (Escape is handled by the Dialog.)
+  const [shownStory, setShownStory] = useState(null);
+  if (activeStory && activeStory !== shownStory) setShownStory(activeStory);
 
   const filtered = selectedCat === 'All'
     ? posts
@@ -52,41 +56,41 @@ export default function MessageBoard() {
   const rest = filtered.filter(p => p !== lead);
 
   const enter = (i) => ({
-    initial: reduce ? false : { opacity: 0, y: 12 },
-    animate: { opacity: 1, y: 0 },
-    transition: { delay: i * 0.05, duration: 0.3 },
+    variants: fadeUp,
+    custom: staggerDelay(i),
+    initial: reduce ? false : 'hidden',
+    animate: 'show',
   });
 
   return (
     <div className="space-y-6 tab-in">
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div>
-          <p className="text-sm font-medium text-ink-muted">Community Bulletin &amp; Gazette</p>
-          <h2 className="mt-1 font-heading text-3xl sm:text-4xl font-semibold tracking-tight text-ink">
-            Alumni News
-          </h2>
-          <p className="mt-2 text-ink-muted">Magazine issues, alumni spotlights, events and campus news.</p>
+        {/* The site's one "Greetings from" postcard moment. */}
+        <div className="flex items-center gap-4 sm:gap-5">
+          <PostageStamp className="w-[72px] sm:w-[96px] text-ink" />
+          <div>
+            <Sticker tone="flat" className="block text-[15px]">Greetings from West Lake Hills</Sticker>
+            <h2 className="mt-1 font-heading text-3xl sm:text-4xl text-ink">
+              Alumni News
+            </h2>
+            <p className="mt-2 text-ink-muted">Magazine issues, alumni spotlights, events and campus news.</p>
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by topic">
-          {CATEGORIES.map(cat => (
-            <button
-              key={cat}
-              onClick={() => setSelectedCat(cat)}
-              aria-pressed={selectedCat === cat}
-              className="chip"
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          look="chips"
+          label="Filter by topic"
+          value={selectedCat}
+          onChange={setSelectedCat}
+          options={CATEGORIES.map(cat => ({ value: cat, label: cat }))}
+        />
       </div>
 
       {lead && (
         <motion.article
           key={lead.id}
           {...enter(0)}
-          className="group relative grid overflow-hidden bg-surface border border-rule panel md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lift"
+          className="stripe-hover group relative grid overflow-hidden blk cut md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
         >
           <div className="aspect-[16/10] md:aspect-auto md:min-h-80 overflow-hidden bg-sunken">
             <img
@@ -97,7 +101,7 @@ export default function MessageBoard() {
           </div>
           <div className="flex flex-col justify-center gap-4 p-6 sm:p-8">
             <Kicker post={lead} />
-            <h3 className="font-heading text-2xl sm:text-3xl font-semibold tracking-tight text-ink leading-tight">
+            <h3 className="font-heading text-2xl sm:text-3xl text-ink leading-tight">
               <button
                 type="button"
                 onClick={() => setActiveStory(lead)}
@@ -118,12 +122,21 @@ export default function MessageBoard() {
       )}
 
       {rest.length > 0 && (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        // Switching topics reflows the grid: stories that stay glide over,
+        // ones that leave fade out of the flow, new ones rise in.
+        <div className="relative grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <AnimatePresence mode="popLayout">
           {rest.map((post, idx) => (
             <motion.article
               key={post.id}
-              {...enter(idx + 1)}
-              className="group relative flex flex-col overflow-hidden bg-surface border border-rule panel lift"
+              layout="position"
+              transition={{ layout: spring.soft }}
+              variants={listItem}
+              custom={staggerDelay(idx + 1)}
+              initial={reduce ? false : 'hidden'}
+              animate="show"
+              exit="exit"
+              className="stripe-hover group relative flex flex-col overflow-hidden blk cut"
             >
               <div className="aspect-[16/9] overflow-hidden bg-sunken">
                 <img
@@ -135,7 +148,7 @@ export default function MessageBoard() {
               </div>
               <div className="flex flex-1 flex-col gap-2 p-5">
                 <Kicker post={post} />
-                <h3 className="font-heading text-lg font-semibold text-ink leading-snug line-clamp-2">
+                <h3 className="font-heading text-lg text-ink leading-snug line-clamp-2">
                   <button
                     type="button"
                     onClick={() => setActiveStory(post)}
@@ -149,76 +162,85 @@ export default function MessageBoard() {
               </div>
             </motion.article>
           ))}
+          </AnimatePresence>
         </div>
       )}
 
       {filtered.length === 0 && (
         <ChapEmpty
           avatar="red:scholar"
-          title="Nothing here yet"
+          title={`No ${EMPTY_NAME[selectedCat] || 'stories'} yet`}
           action={selectedCat !== 'All' && <button type="button" onClick={() => setSelectedCat('All')} className="btn btn-secondary">Show all stories</button>}
         >
-          No posts found in this category yet.
+          {selectedCat === 'All' ? 'New stories show up here as they\'re posted.' : 'New ones show up here as they\'re posted. See all stories in the meantime.'}
         </ChapEmpty>
       )}
 
-      {/* Full Article Modal */}
-      <AnimatePresence>
-        {activeStory && (
-          <div
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/70 backdrop-blur-xs overlay-in"
-            onClick={(e) => { if (e.target === e.currentTarget) setActiveStory(null); }}
-          >
-            <motion.div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="story-title"
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              className="bg-surface border border-rule w-full max-w-2xl max-h-[85vh] overflow-y-auto panel shadow-2xl relative"
-            >
-              <div className="aspect-[16/7] overflow-hidden bg-sunken">
-                <img src={artFor(activeStory)} alt="" className="h-full w-full object-cover" />
-              </div>
-              <button
-                onClick={() => setActiveStory(null)}
-                aria-label="Close story"
-                className="btn btn-secondary btn-sm btn-icon absolute top-3 right-3"
-              >
-                <X className="w-5 h-5" />
-              </button>
-
-              <div className="p-6 sm:p-8">
-                <Kicker post={activeStory} />
-                <h2 id="story-title" className="font-heading text-2xl sm:text-3xl font-semibold text-ink tracking-tight mt-2 leading-tight">
-                  {activeStory.title}
-                </h2>
-                <p className="mt-2 text-sm text-ink-faint">By {activeStory.author}</p>
-
-                <div className="mt-6 space-y-4 text-base text-ink leading-relaxed whitespace-pre-line">
-                  {activeStory.content}
-                </div>
-
-                {activeStory.linkUrl && (
-                  <div className="mt-6 pt-4 border-t border-rule flex items-center justify-between gap-4">
-                    <span className="text-sm text-ink-faint">Linked resource available:</span>
-                    <a
-                      href={activeStory.linkUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-action-text hover:underline"
-                    >
-                      <span>View original link</span>
-                      <ExternalLink className="w-4 h-4" />
-                    </a>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      {/* Full story. The dialog stays mounted so it can animate out. */}
+      <Dialog
+        open={Boolean(activeStory)}
+        onClose={() => setActiveStory(null)}
+        labelledBy="story-title"
+        overlayClassName="bg-navy-950/70 backdrop-blur-xs"
+        className="blk cut w-full max-w-2xl shadow-2xl relative"
+      >
+        {shownStory && <Story story={shownStory} onClose={() => setActiveStory(null)} />}
+      </Dialog>
     </div>
+  );
+}
+
+// The open story. Its own scroll area, so the reading bar along the top can
+// follow how far down you are (pattern: a scroll-linked progress bar).
+function Story({ story, onClose }) {
+  const scroller = useRef(null);
+  const { scrollYProgress } = useScroll({ container: scroller });
+  return (
+    <>
+      <motion.div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 z-10 h-1 origin-left bg-westlake-red"
+        style={{ scaleX: scrollYProgress }}
+      />
+      <div ref={scroller} className="max-h-[85vh] overflow-y-auto">
+        <div className="aspect-[16/7] overflow-hidden bg-sunken">
+          <img src={artFor(story)} alt="" className="h-full w-full object-cover" />
+        </div>
+        <button
+          onClick={() => onClose()}
+          aria-label="Close story"
+          className="btn btn-secondary btn-sm btn-icon absolute top-3 right-3"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        <div className="p-6 sm:p-8">
+          <Kicker post={story} />
+          <h2 id="story-title" className="font-heading text-2xl sm:text-3xl text-ink tracking-tight mt-2 leading-tight">
+            {story.title}
+          </h2>
+          <p className="mt-2 text-sm text-ink-faint">By {story.author}</p>
+
+          <div className="mt-6 space-y-4 text-base text-ink leading-relaxed whitespace-pre-line">
+            {story.content}
+          </div>
+
+          {story.linkUrl && (
+            <div className="mt-6 pt-4 border-t border-rule flex items-center justify-between gap-4">
+              <span className="text-sm text-ink-faint">Linked resource available:</span>
+              <a
+                href={story.linkUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-action-text hover:underline"
+              >
+                <span>Read the full story</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+    </>
   );
 }

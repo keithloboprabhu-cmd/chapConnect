@@ -28,7 +28,7 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
   const userActivities = parseArray(userProfile.activities || userProfile.high_school_activities);
 
   // Variable Interpolations
-  const mentorFirstName = mentor.name ? mentor.name.split(' ')[0] : 'Alumni';
+  const mentorFirstName = mentor.name ? mentor.name.split(' ')[0] : 'there';
   const studentFirstName = userProfile.name ? userProfile.name.split(' ')[0] : 'a fellow Chap';
   const studentFullName = userProfile.name || 'A fellow Chap';
   
@@ -129,16 +129,16 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
   let casualIntroSegment = '';
   let casualIndustrySegment = '';
   if (isMajorMatch) {
-    casualIntroSegment = `noticed you went to ${sharedCollege} to study in the field of ${intendedMajor}, which is actually my top intended major!`;
+    casualIntroSegment = `noticed you went to ${sharedCollege} to study in the field of ${intendedMajor}, which is what I'm hoping to study too.`;
     casualIndustrySegment = `since I'm really hoping to head down a similar path in ${studentIndustry}`;
   } else if (isUniMatch) {
-    casualIntroSegment = `${casualCollegePhrase}, which is actually one of my top dream schools!`;
+    casualIntroSegment = `${casualCollegePhrase}, which is one of the schools I'm hoping to go to.`;
     casualIndustrySegment = `since I'm currently exploring different career paths and really hoping to head to ${sharedCollege}`;
   } else if (isCareerMatch) {
-    casualIntroSegment = `noticed your career path as a ${mentorJobTitle}, which is actually the exact path I'm hoping to pursue!`;
+    casualIntroSegment = `noticed your career path as a ${mentorJobTitle}, which is the path I'm hoping to take.`;
     casualIndustrySegment = `since I'm really hoping to head down a similar path in ${studentIndustry}`;
   } else {
-    casualIntroSegment = `${casualCollegePhrase}, which is a fantastic school!`;
+    casualIntroSegment = `${casualCollegePhrase}.`;
     casualIndustrySegment = `since I'm currently exploring different career options and would love to learn more about your field`;
   }
 
@@ -164,15 +164,22 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
 
   // Unified outreach message generators
   const getSubjectText = () => {
-    return `WHS Student Interested in ${sharedCollege}`;
+    return sharedCollege && sharedCollege !== 'your university'
+      ? `A Westlake student with a question about ${sharedCollege}`
+      : 'A question from a Westlake student';
   };
 
   const getBodyText = () => {
     if (matchData.outreachMessage) {
       return matchData.outreachMessage;
     }
-    // Fallback template (highly customized)
-    return `Hi ${mentorFirstName},\n\nI hope your week is going well! I am a student at Westlake (Class of ${gradYearVal}) interested in studying ${intendedMajor} and pursuing a path in ${studentIndustry}.\n\nI noticed we both share a connection to WHS and ${sharedCollege || 'similar paths'}, and saw that you are currently ${isCurrentStudent ? 'studying as a ' : 'working as a '}${mentorJobTitle}. I'd love to learn about your transition from WHS to ${mentorCompany}.\n\nWould you be open to a quick 15-minute virtual coffee chat in the next few weeks?\n\nWarmly,\n\n${studentFullName}`;
+    // Fallback when the matcher sent no draft: plain, and only what we know.
+    const classOf = gradYearVal ? ` (class of ${gradYearVal})` : '';
+    const college = sharedCollege && sharedCollege !== 'your university' ? sharedCollege : '';
+    const why = college
+      ? `${college} is on my list, so I wanted to ask about your time there.`
+      : 'I found you on ChapConnect and wanted to ask about your path.';
+    return `Hi ${mentorFirstName},\n\nI'm ${studentFullName}, a Westlake student${classOf}. ${why}\n\nWould you have 15 minutes for a call, or a few lines over email? I'd like to hear how you got from Westlake to where you are now.\n\nThanks,\n${studentFullName}`;
   };
 
   const subjectText = getSubjectText();
@@ -196,7 +203,7 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
         <p className="text-sm text-ink-faint">
           {matchData.outreachMessage ? 'Tailored to this match' : 'Connection message'}
         </p>
-        <h3 className="font-heading text-2xl font-semibold text-ink tracking-tight">Reach out</h3>
+        <h2 className="font-heading text-2xl font-semibold text-ink tracking-tight">Reach out</h2>
       </header>
 
       <div className="px-6 py-6 space-y-6">
@@ -225,14 +232,15 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-          {/* Send via Relay button */}
+          {/* Sends through the relay, so neither address is shown. Named
+              the way the dialog it opens is titled. */}
           <button
             type="button"
             onClick={() => setShowMessageModal(true)}
             className="btn btn-primary btn-lg w-full"
           >
             <Send className="w-4 h-4" />
-            <span>Send via Email Relay</span>
+            <span>Message {mentor?.name ? mentor.name.split(' ')[0] : 'them'}</span>
           </button>
 
           {/* Copy button */}
@@ -251,7 +259,7 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
             ) : (
               <>
                 <Copy className="w-5 h-5" />
-                <span>Copy message body</span>
+                <span>Copy message</span>
               </>
             )}
           </Magnetic>

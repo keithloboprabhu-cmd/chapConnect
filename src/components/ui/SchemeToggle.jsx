@@ -25,8 +25,8 @@ import Magnetic from './Magnetic';
 const PREVIEW = {
   // Ink Navy, Oxblood, Westlake Red.
   ivy: { a: '#001950', b: '#780a1c', c: '#b40e29' },
-  // Westlake Navy, Westlake Blue, Westlake Red.
-  default: { a: '#001c58', b: '#0032A0', c: '#C8102E' },
+  // Poster navy, limestone cream, Westlake Red.
+  default: { a: '#102047', b: '#F4EEE1', c: '#C8102E' },
 };
 
 export default function SchemeToggle({ className = '' }) {
@@ -57,9 +57,9 @@ export default function SchemeToggle({ className = '' }) {
       strength={3}
       tilt={1.4}
       aria-label={
-        ivy ? 'Switch to the Chaparral scheme' : 'Switch to the Ivy scheme'
+        ivy ? 'Switch to the Pride of the Hills scheme' : 'Switch to the Ivy scheme'
       }
-      title={ivy ? 'Chaparral scheme' : 'Ivy scheme'}
+      title={ivy ? 'Pride of the Hills scheme' : 'Ivy scheme'}
       className={`btn btn-secondary btn-sm ${className}`}
     >
       {/* Three stacked swatches read as a bound set of colours rather than as
@@ -90,9 +90,9 @@ export default function SchemeToggle({ className = '' }) {
             style={{
               fontFamily: serifNext
                 ? "'Newsreader', Georgia, serif"
-                : "'Gotham', 'Montserrat', Arial, sans-serif",
+                : "'Besley', Georgia, serif",
               fontStyle: serifNext ? 'italic' : 'normal',
-              fontWeight: serifNext ? 500 : 600,
+              fontWeight: serifNext ? 500 : 800,
             }}
           >
             Aa

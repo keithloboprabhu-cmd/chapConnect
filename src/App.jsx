@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
+import { transition } from './lib/motion';
 import { supabase } from './utils/supabaseClient';
 import WelcomeScreen from './components/WelcomeScreen';
 import OnboardingFlow from './components/OnboardingFlow';
@@ -11,17 +12,23 @@ import AdminCRM from './pages/AdminCRM';
 import IntroSplash from './components/IntroSplash';
 import { Loader2 } from 'lucide-react';
 
-// Cross-fade + slide between routes; exit is quick so back/forward stays snappy.
+// Cross-fade + slide between routes; exit is quick so back/forward stays
+// snappy. The first route renders without an entrance: the intro splash covers
+// the first load, and the page is visible at once. That is set on the route's
+// own motion.div, not as AnimatePresence initial={false}: framer keeps that
+// `initial: false` in the presence context for as long as the first route
+// stays mounted, which silently skipped every entrance animation mounted
+// inside it later (tab switches, reveals, bursts).
 function AnimatedRoutes({ session }) {
   const location = useLocation();
+  const [firstKey] = useState(location.key);
   return (
     <AnimatePresence mode="wait">
       <motion.div
         key={location.pathname}
-        initial={{ opacity: 0, y: 14 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+        initial={location.key === firstKey ? false : { opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0, transition: transition.base }}
+        exit={{ opacity: 0, y: -8, transition: transition.exit }}
       >
         <Routes location={location}>
           <Route path="/" element={<WelcomeScreen session={session} />} />
@@ -67,9 +74,9 @@ function App() {
   const [showIntro, setShowIntro] = useState(true);
 
   useEffect(() => {
-    // Slightly after the intro's own 2.2s CSS fade, so unmount is never the
+    // Slightly after the intro's own 2.6s CSS fade, so unmount is never the
     // thing the user is waiting on.
-    const t = setTimeout(() => setShowIntro(false), 2400);
+    const t = setTimeout(() => setShowIntro(false), 2800);
     return () => clearTimeout(t);
   }, []);
 
@@ -98,13 +105,18 @@ function App() {
     );
   }
 
+  // reducedMotion="user": with the OS setting on, framer-motion drops every
+  // transform and layout animation app-wide (opacity still fades), and the
+  // components that hide things before an entrance skip that state.
   return (
-    <div className="relative">
-      {showIntro && <IntroSplash />}
-      <BrowserRouter>
-        <AnimatedRoutes session={session} />
-      </BrowserRouter>
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className="relative">
+        {showIntro && <IntroSplash />}
+        <BrowserRouter>
+          <AnimatedRoutes session={session} />
+        </BrowserRouter>
+      </div>
+    </MotionConfig>
   );
 }
 

@@ -1,16 +1,19 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { transition } from '../lib/motion';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 import Autocomplete from './Autocomplete';
 import OpenToPicker from './OpenToPicker';
 import JobsEditor from './JobsEditor';
-import ActivitiesPicker from './ActivitiesPicker';
-import IdentityFields from './IdentityFields';
+import WestlakeHighlights from './WestlakeHighlights';
+import StayingInTouch from './StayingInTouch';
 import ChapPicker from './ChapPicker';
 import ChapLogo from './ChapLogo';
 import ThemeControls from './ui/ThemeControls';
+import { PosterArt } from './hills';
+import { MileMarker } from './hills/motifs';
 import { randomAvatar } from '../utils/chapAvatar';
 import { COLLEGES, MAJORS } from '../utils/colleges';
 
@@ -53,6 +56,10 @@ export default function OnboardingFlow({ session }) {
   const [openTo, setOpenTo] = useState([]);
   const [pastJobs, setPastJobs] = useState([]);
   const [activities, setActivities] = useState([]);
+  // Alumni pick their Westlake highlights on their own step; students pick
+  // activities on the name step.
+  const [classes, setClasses] = useState([]);
+  const [highlight, setHighlight] = useState('');
   const [identity, setIdentity] = useState({});
   const [identityConfirmed, setIdentityConfirmed] = useState(false);
   const [gradYear, setGradYear] = useState(state.gradYear || '');
@@ -75,7 +82,7 @@ export default function OnboardingFlow({ session }) {
 
   // Repeatable "education beyond undergrad" entries.
   const gradPrograms = formData.gradPrograms || [];
-  const addGradProgram = () => setFormData({ ...formData, gradPrograms: [...gradPrograms, { school: '', degree: '' }] });
+  const addGradProgram = () => setFormData({ ...formData, gradPrograms: [...gradPrograms, { school: '', degree: '', year: '' }] });
   const updateGradProgram = (i, field, val) =>
     setFormData({ ...formData, gradPrograms: gradPrograms.map((g, idx) => idx === i ? { ...g, [field]: val } : g) });
   const removeGradProgram = (i) =>
@@ -109,9 +116,9 @@ export default function OnboardingFlow({ session }) {
       // Further education beyond undergrad (repeatable {school, degree} entries).
       const gradPrograms = (formData.gradPrograms || [])
         .filter(g => (g.school && g.school.trim()) || (g.degree && g.degree.trim()))
-        .map(g => ({ school: (g.school || '').trim(), degree: (g.degree || '').trim() }));
+        .map(g => ({ school: (g.school || '').trim(), degree: (g.degree || '').trim(), year: String(g.year || '').trim() || null }));
 
-      const asLabel = (g) => g.degree ? `${g.school} (${g.degree})` : g.school;
+      const asLabel = (g) => [g.degree ? `${g.school} (${g.degree})` : g.school, g.year].filter(Boolean).join(', ');
       const isWorking = formData.working === 'yes';
 
       const alumniMeta = JSON.stringify({
@@ -128,16 +135,15 @@ export default function OnboardingFlow({ session }) {
         contactConsent: !!formData.contactConsent,
         avatar,
         openTo,
+        westlakeHighlight: highlight.trim() || null,
         jobs: [
           ...(isWorking && (formData.company || formData.career)
             ? [{ company: formData.company || '', role: formData.career || '', location: formData.location || '', current: true }]
             : []),
           ...pastJobs.filter(j => j.company || j.role).map(j => ({ ...j, current: false })),
         ],
-        linkedin: identity.linkedin || null,
-        // Gender and background are only stored when the alum chose to share them.
-        shareIdentity: !!identity.shareIdentity,
-        ...(identity.shareIdentity ? { gender: identity.gender || null, background: identity.background || null } : {}),
+        // LinkedIn is one of the reach options rather than its own question.
+        linkedin: formData.contactPlatform === 'LinkedIn' ? (formData.contactInfo || null) : null,
       });
 
       profileData = {
@@ -152,7 +158,7 @@ export default function OnboardingFlow({ session }) {
         target_colleges: null,
         target_majors: null,
         target_careers: null,
-        favorite_classes: null,
+        favorite_classes: classes.length ? classes : null,
         location: formData.location || null,
         company: isWorking ? (formData.company || null) : null, // where
         post_grad_school: 'ALUMNI_METADATA',
@@ -225,7 +231,8 @@ export default function OnboardingFlow({ session }) {
         target_majors: toArray(formData.targetMajors),
         target_careers: toArray(formData.targetCareers),
         high_school_activities: activities.length ? activities : null,
-        post_grad_program: JSON.stringify({ avatar }),
+        favorite_classes: classes.length ? classes : null,
+        post_grad_program: JSON.stringify({ avatar, targetCities: (toArray(formData.targetCities) || []).filter(Boolean) }),
         user_id: session?.user?.id || null,
       };
     }
@@ -245,7 +252,7 @@ export default function OnboardingFlow({ session }) {
 
     if (error) {
       console.error('Error saving profile:', error);
-      alert('There was an error saving your profile. Continuing anyway.');
+      alert("We couldn't save your profile, so other Chaps can't find you yet. Check your connection, then save it from the You tab.");
     } else {
       localStorage.removeItem('dev_profile_reset');
     }
@@ -259,24 +266,40 @@ export default function OnboardingFlow({ session }) {
 
   const renderFields = () => {
     if (flow === 'post_college') {
-      const checkboxClass = "flex items-start space-x-3 p-4 border border-rule bg-sunken cursor-pointer panel";
 
-      // STEP 1 — Undergrad (required for everyone)
+      // STEP 1: Westlake involvements and classes (required), plus an optional highlight
       if (step === 1) {
+        return (
+          <div className="space-y-4">
+            <p className="text-ink-muted text-sm">
+              Chaps use these to find people they have something in common with. Type one and press Enter.
+            </p>
+            <WestlakeHighlights
+              dense
+              id="ob-wh"
+              value={{ activities, classes, highlight }}
+              onChange={(v) => { setActivities(v.activities); setClasses(v.classes); setHighlight(v.highlight); }}
+            />
+          </div>
+        );
+      }
+
+      // STEP 2: Undergrad (required for everyone)
+      if (step === 2) {
         return (
           <div className="space-y-5">
             {!knownEmail && (
               <div>
-                <label className={labelClass}>Email Address</label>
+                <label className={labelClass}>Email</label>
                 <input name="email" type="email" required onChange={handleChange} value={formData.email || ''} className={inputClass} placeholder="you@example.com" />
               </div>
             )}
             <div>
-              <label className={labelClass}>Undergraduate College</label>
+              <label className={labelClass}>College</label>
               <Autocomplete name="college" required onChange={handleChange} value={formData.college || ''} suggestions={COLLEGES} placeholder="e.g. UT Austin" />
             </div>
             <div className="space-y-3">
-              <label className={labelClass}>Undergraduate Major / Degree</label>
+              <label className={labelClass}>Major</label>
               {majors.map((m, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <div className="flex-1">
@@ -305,15 +328,15 @@ export default function OnboardingFlow({ session }) {
         );
       }
 
-      // STEP 2 — Anything beyond undergrad (optional, repeatable)
-      if (step === 2) {
+      // STEP 3: Anything beyond undergrad (optional, repeatable)
+      if (step === 3) {
         return (
           <div className="space-y-5">
             <p className="text-ink-muted font-medium text-sm">
-              Did you study anything beyond your undergrad? Add grad school, med/law school, an MBA, etc. Leave blank if none.
+              Add any graduate degrees you have or are pursuing. Skip this if not.
             </p>
             {gradPrograms.length === 0 && (
-              <p className="text-ink-faint font-medium text-sm italic">No additional degrees added yet.</p>
+              <p className="text-ink-faint font-medium text-sm">No grad degrees added.</p>
             )}
             {gradPrograms.map((g, i) => (
               <div key={i} className="border border-rule bg-sunken p-4 space-y-3 relative panel">
@@ -327,20 +350,45 @@ export default function OnboardingFlow({ session }) {
                     Remove
                   </button>
                 </div>
-                <Autocomplete
-                  name={`gp-school-${i}`}
-                  value={g.school}
-                  onChange={(e) => updateGradProgram(i, 'school', e.target.value)}
-                  suggestions={COLLEGES}
-                  placeholder="School (e.g. Harvard Business School)"
-                />
-                <input
-                  type="text"
-                  value={g.degree}
-                  onChange={(e) => updateGradProgram(i, 'degree', e.target.value)}
-                  className={inputClass}
-                  placeholder="Degree / Program (e.g. MBA, JD, MD, M.S.)"
-                />
+                <div>
+                  <label htmlFor={`gp-school-${i}`} className={labelClass}>Grad school</label>
+                  <Autocomplete
+                    id={`gp-school-${i}`}
+                    name={`gp-school-${i}`}
+                    value={g.school}
+                    onChange={(e) => updateGradProgram(i, 'school', e.target.value)}
+                    suggestions={COLLEGES}
+                    placeholder="e.g. Harvard Business School"
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+                  <div>
+                    <label htmlFor={`gp-degree-${i}`} className={labelClass}>Degree</label>
+                    <input
+                      id={`gp-degree-${i}`}
+                      type="text"
+                      value={g.degree}
+                      onChange={(e) => updateGradProgram(i, 'degree', e.target.value)}
+                      className={inputClass}
+                      placeholder="e.g. MBA, JD, MD, MS"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`gp-year-${i}`} className={labelClass}>Grad year</label>
+                    <input
+                      id={`gp-year-${i}`}
+                      type="number"
+                      inputMode="numeric"
+                      min="1950"
+                      max={new Date().getFullYear() + 8}
+                      value={g.year || ''}
+                      onChange={(e) => updateGradProgram(i, 'year', e.target.value)}
+                      className={inputClass}
+                      placeholder="e.g. 2022"
+                    />
+                  </div>
+                </div>
+                <p className="-mt-1 text-sm text-ink-faint">Still in the program? Use the year you expect to finish.</p>
               </div>
             ))}
             <button
@@ -354,21 +402,27 @@ export default function OnboardingFlow({ session }) {
         );
       }
 
-      // STEP 4 — Optional details that help Chaps find you
-      if (step === 4) {
+      // STEP 5: How to reach you, what you'd like, and a private mailing address
+      if (step === 5) {
         return (
-          <IdentityFields value={identity} onChange={setIdentity} />
+          <StayingInTouch
+            value={{ ...formData, mailingAddress: identity.mailingAddress }}
+            onChange={({ mailingAddress, ...rest }) => {
+              if (mailingAddress !== undefined) setIdentity((i) => ({ ...i, mailingAddress }));
+              if (Object.keys(rest).length) setFormData((f) => ({ ...f, ...rest }));
+            }}
+          />
         );
       }
 
-      // STEP 3 — Work + contact + consent
+      // STEP 4: Work
       const isWorking = formData.working === 'yes';
       return (
         <div className="space-y-5">
           <div>
-            <label className={labelClass}>Are you currently working?</label>
+            <label className={labelClass}>Are you working right now?</label>
             <select name="working" required onChange={handleChange} value={formData.working || ''} className="input cursor-pointer">
-              <option value="">-- Select --</option>
+              <option value="">Choose one</option>
               <option value="yes">Yes</option>
               <option value="no">No</option>
             </select>
@@ -377,11 +431,11 @@ export default function OnboardingFlow({ session }) {
           {isWorking && (
             <>
               <div>
-                <label className={labelClass}>Where do you work?</label>
+                <label className={labelClass}>Company</label>
                 <input name="company" type="text" required onChange={handleChange} value={formData.company || ''} className={inputClass} placeholder="e.g. Google" />
               </div>
               <div>
-                <label className={labelClass}>What is your position?</label>
+                <label className={labelClass}>Job title</label>
                 <input name="career" type="text" required onChange={handleChange} value={formData.career || ''} className={inputClass} placeholder="e.g. Senior Software Engineer" />
               </div>
             </>
@@ -391,41 +445,6 @@ export default function OnboardingFlow({ session }) {
             <JobsEditor jobs={pastJobs} onChange={setPastJobs} />
           </div>
 
-          <div className="space-y-4 pt-4 border-t border-rule">
-            <div>
-              <label className={labelClass}>Preferred Contact (Optional)</label>
-              <select name="contactPlatform" onChange={handleChange} value={formData.contactPlatform || ''} className="input cursor-pointer">
-                <option value="">-- Select Platform --</option>
-                <option value="Email">Email</option>
-                <option value="LinkedIn">LinkedIn</option>
-                <option value="Instagram">Instagram</option>
-                <option value="Phone">Phone / Text</option>
-                <option value="Twitter">Twitter / X</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-            {formData.contactPlatform === 'Other' && (
-              <div>
-                <label className={labelClass}>Specify Platform</label>
-                <input name="otherContactPlatform" type="text" onChange={handleChange} value={formData.otherContactPlatform || ''} className={inputClass} placeholder="e.g. Slack" />
-              </div>
-            )}
-            {formData.contactPlatform && (
-              <div>
-                <label className={labelClass}>Contact Username / Link / Email</label>
-                <input name="contactInfo" type="text" onChange={handleChange} value={formData.contactInfo || ''} className={inputClass} placeholder="e.g. linkedin.com/in/username" />
-              </div>
-            )}
-
-            <label className={checkboxClass}>
-              <input type="checkbox" name="newsletterConsent" checked={!!formData.newsletterConsent} onChange={handleChange} className="mt-0.5 w-5 h-5 accent-blue-600" />
-              <span className="text-sm font-medium text-ink">I give permission to send the alumni newsletter and publications to my email.</span>
-            </label>
-            <label className={checkboxClass}>
-              <input type="checkbox" name="contactConsent" checked={!!formData.contactConsent} onChange={handleChange} className="mt-0.5 w-5 h-5 accent-blue-600" />
-              <span className="text-sm font-medium text-ink">I'm open to students reaching out now and then for mentorship or advice.</span>
-            </label>
-          </div>
         </div>
       );
     }
@@ -436,16 +455,16 @@ export default function OnboardingFlow({ session }) {
           <div className="space-y-5">
             {!knownEmail && (
               <div>
-                <label className={labelClass}>Email Address</label>
+                <label className={labelClass}>Email</label>
                 <input name="email" type="email" required onChange={handleChange} value={formData.email || ''} className={inputClass} placeholder="you@example.com" />
               </div>
             )}
             <div>
-              <label className={labelClass}>College Attended</label>
+              <label className={labelClass}>College</label>
               <Autocomplete name="college" onChange={handleChange} value={formData.college || ''} suggestions={COLLEGES} placeholder="e.g. UT Austin" />
             </div>
             <div>
-              <label className={labelClass}>Major studied</label>
+              <label className={labelClass}>Major</label>
               <Autocomplete name="major" onChange={handleChange} value={formData.major || ''} suggestions={MAJORS} placeholder="e.g. Computer Science" />
             </div>
           </div>
@@ -458,7 +477,7 @@ export default function OnboardingFlow({ session }) {
               <input name="location" type="text" required onChange={handleChange} value={formData.location || ''} className={inputClass} placeholder="e.g. Austin, TX" />
             </div>
             <div>
-              <label className={labelClass}>Industry / Career Field</label>
+              <label className={labelClass}>Field</label>
               <select 
                 name="industry" 
                 required 
@@ -466,7 +485,7 @@ export default function OnboardingFlow({ session }) {
                 value={formData.industry || ''} 
                 className="input cursor-pointer"
               >
-                <option value="">-- Select Industry --</option>
+                <option value="">Choose a field</option>
                 <option value="Technology">Technology</option>
                 <option value="Finance">Finance</option>
                 <option value="Consulting">Consulting</option>
@@ -481,17 +500,17 @@ export default function OnboardingFlow({ session }) {
             </div>
             {formData.industry === 'Other' && (
               <div>
-                <label className={labelClass}>Specify Industry</label>
+                <label className={labelClass}>Field name</label>
                 <input name="otherIndustry" type="text" required onChange={handleChange} value={formData.otherIndustry || ''} className={inputClass} placeholder="e.g. Renewable Energy" />
               </div>
             )}
             <div>
-              <label className={labelClass}>Job Title / Position / Role</label>
+              <label className={labelClass}>Job title</label>
               <input name="career" type="text" required onChange={handleChange} value={formData.career || ''} className={inputClass} placeholder="e.g. Senior Software Engineer" />
             </div>
             <div>
-              <label className={labelClass}>Company Worked At</label>
-              <input name="company" type="text" onChange={handleChange} value={formData.company || ''} className={inputClass} placeholder="e.g. Google (Optional)" />
+              <label className={labelClass}>Company (optional)</label>
+              <input name="company" type="text" onChange={handleChange} value={formData.company || ''} className={inputClass} placeholder="e.g. Google" />
             </div>
           </div>
         );
@@ -499,15 +518,15 @@ export default function OnboardingFlow({ session }) {
         return (
           <div className="space-y-5">
             <div>
-              <label className={labelClass}>Graduate School 1 (If Completed)</label>
+              <label className={labelClass}>First grad school (if finished)</label>
               <input name="firstGrad" type="text" onChange={handleChange} value={formData.firstGrad || ''} className={inputClass} placeholder="e.g. Stanford University (MS)" />
             </div>
             <div>
-              <label className={labelClass}>Graduate School 2 (If Completed)</label>
+              <label className={labelClass}>Second grad school (if finished)</label>
               <input name="secondGrad" type="text" onChange={handleChange} value={formData.secondGrad || ''} className={inputClass} placeholder="e.g. Harvard Business School (MBA)" />
             </div>
             <div>
-              <label className={labelClass}>Preferred Contact Platform</label>
+              <label className={labelClass}>Best way to reach you</label>
               <select 
                 name="contactPlatform" 
                 required 
@@ -515,7 +534,7 @@ export default function OnboardingFlow({ session }) {
                 value={formData.contactPlatform || ''} 
                 className="input cursor-pointer"
               >
-                <option value="">-- Select Platform --</option>
+                <option value="">Choose one</option>
                 <option value="Email">Email</option>
                 <option value="LinkedIn">LinkedIn</option>
                 <option value="Instagram">Instagram</option>
@@ -526,12 +545,12 @@ export default function OnboardingFlow({ session }) {
             </div>
             {formData.contactPlatform === 'Other' && (
               <div>
-                <label className={labelClass}>Please specify contact platform</label>
+                <label className={labelClass}>Platform name</label>
                 <input name="otherContactPlatform" type="text" required onChange={handleChange} value={formData.otherContactPlatform || ''} className={inputClass} placeholder="e.g. Slack" />
               </div>
             )}
             <div>
-              <label className={labelClass}>Contact Username / Link / Email</label>
+              <label className={labelClass}>Username, link or email</label>
               <input name="contactInfo" type="text" required onChange={handleChange} value={formData.contactInfo || ''} className={inputClass} placeholder="e.g. linkedin.com/in/username" />
             </div>
             <OpenToPicker value={openTo} onChange={setOpenTo} />
@@ -546,16 +565,16 @@ export default function OnboardingFlow({ session }) {
           <div className="space-y-5">
             {!knownEmail && (
               <div>
-                <label className={labelClass}>Email Address</label>
+                <label className={labelClass}>Email</label>
                 <input name="email" type="email" required onChange={handleChange} value={formData.email || ''} className={inputClass} placeholder="you@example.com" />
               </div>
             )}
             <div>
-              <label className={labelClass}>Current College</label>
+              <label className={labelClass}>College</label>
               <Autocomplete name="college" onChange={handleChange} value={formData.college || ''} suggestions={COLLEGES} placeholder="e.g. Duke University" />
             </div>
             <div>
-              <label className={labelClass}>Major(s)</label>
+              <label className={labelClass}>Major</label>
               <Autocomplete name="targetMajors" onChange={handleChange} value={formData.targetMajors || ''} suggestions={MAJORS} placeholder="e.g. Finance (comma separated)" />
             </div>
           </div>
@@ -564,13 +583,13 @@ export default function OnboardingFlow({ session }) {
         return (
           <div className="space-y-5">
             <div>
-              <label className={labelClass}>Career Interest</label>
+              <label className={labelClass}>Career you want to explore</label>
               <input name="targetCareers" type="text" onChange={handleChange} value={formData.targetCareers || ''} className={inputClass} placeholder="e.g. Consulting (comma separated)" />
             </div>
             <div className="pt-4 border-t border-rule">
-              <label className={labelClass}>Social Media (Optional)</label>
+              <label className={labelClass}>Social media (optional)</label>
               <select name="contactPlatform" onChange={handleChange} value={formData.contactPlatform || ''} className="input cursor-pointer">
-                <option value="">-- Select Platform --</option>
+                <option value="">Choose one</option>
                 <option value="Instagram">Instagram</option>
                 <option value="LinkedIn">LinkedIn</option>
                 <option value="Twitter">Twitter / X</option>
@@ -580,13 +599,13 @@ export default function OnboardingFlow({ session }) {
             </div>
             {formData.contactPlatform === 'Other' && (
               <div>
-                <label className={labelClass}>Specify Platform</label>
+                <label className={labelClass}>Platform name</label>
                 <input name="otherContactPlatform" type="text" onChange={handleChange} value={formData.otherContactPlatform || ''} className={inputClass} placeholder="e.g. TikTok" />
               </div>
             )}
             {formData.contactPlatform && (
               <div>
-                <label className={labelClass}>Handle / Link (Optional)</label>
+                <label className={labelClass}>Handle or link (optional)</label>
                 <input name="contactInfo" type="text" onChange={handleChange} value={formData.contactInfo || ''} className={inputClass} placeholder="e.g. @username" />
               </div>
             )}
@@ -595,9 +614,28 @@ export default function OnboardingFlow({ session }) {
       }
     }
 
-    // Current students: three quick questions, then straight in.
+    // Current students, page two: what they do at Westlake (both required).
+    if (flow === 'student' && step === 1) {
+      return (
+        <div className="space-y-4">
+          <p className="text-ink-muted text-sm">
+            These help match you with alumni who did the same things. Type one and press Enter.
+          </p>
+          <WestlakeHighlights
+            dense
+            id="ob-st-wh"
+            showHighlight={false}
+            value={{ activities, classes }}
+            onChange={(v) => { setActivities(v.activities); setClasses(v.classes); }}
+          />
+        </div>
+      );
+    }
+
+    // Current students, page three: three quick questions, then straight in.
+    // Two columns from tablet width up, so the page fits one screen.
     return (
-      <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
         {!knownEmail && (
           <div>
             <label htmlFor="st-email" className={labelClass}>Email</label>
@@ -606,7 +644,7 @@ export default function OnboardingFlow({ session }) {
         )}
         <div>
           <label htmlFor="st-colleges" className={labelClass}>Colleges you're looking at</label>
-          <Autocomplete id="st-colleges" name="targetColleges" onChange={handleChange} value={formData.targetColleges || ''} suggestions={COLLEGES} placeholder="e.g. UT Austin, University of Arkansas" />
+          <Autocomplete id="st-colleges" name="targetColleges" onChange={handleChange} value={formData.targetColleges || ''} suggestions={COLLEGES} placeholder="e.g. UT Austin, Rice" />
         </div>
         <div>
           <label htmlFor="st-majors" className={labelClass}>What you might study</label>
@@ -616,14 +654,18 @@ export default function OnboardingFlow({ session }) {
           <label htmlFor="st-careers" className={labelClass}>Careers you're curious about</label>
           <input id="st-careers" name="targetCareers" type="text" onChange={handleChange} value={formData.targetCareers || ''} className={inputClass} placeholder="e.g. Medicine, software" />
         </div>
-        <p className="text-sm text-ink-faint">All optional. These decide which alumni your questions go to.</p>
+        <div>
+          <label htmlFor="st-cities" className={labelClass}>Cities you might live in after college</label>
+          <input id="st-cities" name="targetCities" type="text" autoComplete="off" onChange={handleChange} value={formData.targetCities || ''} className={inputClass} placeholder="e.g. Austin, Denver, New York" />
+        </div>
+        <p className="text-sm text-ink-faint sm:col-span-2">All optional. These decide which alumni you see first and who gets your questions.</p>
       </div>
     );
   };
 
   // The name/class step counts as step 1 of the progress bar, ahead of the
   // flow's own profile steps.
-  const flowSteps = (f) => (f === 'post_college' ? 4 : f === 'established' ? 3 : 1);
+  const flowSteps = (f) => (f === 'post_college' ? 5 : f === 'established' ? 3 : f === 'student' ? 2 : 1);
   const totalSteps = 1 + flowSteps(flow || computeFlow(gradYear) || 'post_college');
 
   // Grad-year gate: shown when we don't yet know the year (e.g. arriving from
@@ -644,19 +686,20 @@ export default function OnboardingFlow({ session }) {
       setStep(1);
     };
     return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 p-4 sm:p-6">
-        <ThemeControls className="w-full max-w-5xl justify-end" />
-        <div className="tab-in w-full max-w-5xl bg-surface border border-rule p-6 sm:p-8 lg:px-10 panel">
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center p-3 sm:p-5">
+        <OnboardingBackdrop />
+        <div className={cardClass('max-w-5xl')}>
           <OnboardingProgress current={1} total={totalSteps} />
-          <h1 className="font-heading text-3xl lg:text-4xl font-semibold text-ink tracking-tight mb-8">
-            {firstName ? `Hi, ${firstName}.` : 'Welcome.'}
+          <h1 className="font-heading text-[1.75rem] leading-tight sm:text-3xl lg:text-4xl font-semibold text-ink tracking-tight mb-3 sm:mb-5">
+            {firstName ? `Hi, ${firstName}.` : 'Who\'s joining?'}
           </h1>
           <form onSubmit={handleYear}>
-            {/* Desktop: details left, Chap picker as its own column on the right.
-                Phone: one column, picker after the details. */}
-            <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12 items-start">
-              <div className="space-y-6">
-              <div className="grid gap-5 sm:grid-cols-2">
+            {/* Desktop: details left with Continue under them, Chap picker as
+                its own column on the right. Phone: one column, picker after the
+                details, then Continue. */}
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-x-10 lg:gap-y-6">
+              <div className="space-y-4">
+              <div className="grid gap-3 grid-cols-2 sm:gap-5">
                 <div className="flex flex-col gap-2">
                   <label htmlFor="ob-first" className={labelClass}>First name</label>
                   <input
@@ -667,7 +710,6 @@ export default function OnboardingFlow({ session }) {
                     value={firstName}
                     onChange={(e) => setFirstName(e.target.value)}
                     className={inputClass}
-                    placeholder="Katherine"
                   />
                 </div>
                 <div className="flex flex-col gap-2">
@@ -678,7 +720,6 @@ export default function OnboardingFlow({ session }) {
                     value={lastName}
                     onChange={(e) => setLastName(e.target.value)}
                     className={inputClass}
-                    placeholder="Taylor"
                   />
                 </div>
               </div>
@@ -693,19 +734,14 @@ export default function OnboardingFlow({ session }) {
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
                   className={inputClass}
-                  placeholder="Kate"
+                  placeholder="e.g. Kate"
                 />
-                <p className="text-sm text-ink-faint">
-                  {nickname.trim()
-                    ? `We'll call you ${nickname.trim()}.`
-                    : 'Leave blank to use your first name.'}
-                </p>
               </div>
 
-              <div className="grid gap-6 sm:grid-cols-2 sm:items-start">
+              <div className="grid gap-3 grid-cols-2 items-start sm:gap-5">
                 {needsYear && (
                   <div className="flex flex-col gap-2">
-                    <label htmlFor="ob-year" className={labelClass}>High school graduating class</label>
+                    <label htmlFor="ob-year" className={labelClass}>Westlake class of</label>
                     <input
                       id="ob-year"
                       type="number"
@@ -715,14 +751,9 @@ export default function OnboardingFlow({ session }) {
                       value={gradYear}
                       onChange={(e) => setGradYear(e.target.value)}
                       className={`${inputClass} tabular`}
-                      placeholder="2024"
+                      placeholder="e.g. 2019"
                       aria-describedby={stillAtWestlake ? 'ob-year-note' : undefined}
                     />
-                    {stillAtWestlake && (
-                      <p id="ob-year-note" role="status" className="text-sm text-ink-muted">
-                        Still at Westlake? You'll get a quick student setup, then you can browse alumni and ask them questions.
-                      </p>
-                    )}
                   </div>
                 )}
                 <div className="flex flex-col gap-2">
@@ -739,21 +770,27 @@ export default function OnboardingFlow({ session }) {
                   />
                 </div>
               </div>
+              {stillAtWestlake && (
+                <p id="ob-year-note" role="status" className="text-sm text-ink-muted">
+                  Still at Westlake? You'll get a quick student setup, then you can ask alumni questions.
+                </p>
+              )}
 
-              <ActivitiesPicker value={activities} onChange={setActivities} id="ob-activities" />
               </div>
 
-              <ChapPicker value={avatar} onChange={setAvatar} layout="panel" />
-            </div>
+              <div className="min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+                <ChapPicker value={avatar} onChange={setAvatar} layout="compact" />
+              </div>
 
-            <div className="mt-8 flex lg:justify-end">
-              <button
-                type="submit"
-                className="btn btn-primary btn-lg w-full lg:w-auto lg:min-w-56"
-              >
-                <span>Continue</span>
-                <ArrowRight className="w-5 h-5" />
-              </button>
+              <div className="flex lg:col-start-1 lg:row-start-2 lg:self-end">
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-lg w-full lg:w-auto lg:min-w-56"
+                >
+                  <span>Continue</span>
+                  <ArrowRight className="w-5 h-5" />
+                </button>
+              </div>
             </div>
           </form>
         </div>
@@ -762,19 +799,19 @@ export default function OnboardingFlow({ session }) {
   }
 
   const isSelectorStep = false;
-  const isLastStep = (flow === 'post_college' && step === 4) || (flow === 'student' && step === 1) || (flow === 'established' && step === 3) || (flow === 'recent' && step === 2) || (flow === 'student' && step === 2);
+  const isLastStep = (flow === 'post_college' && step === 5) || (flow === 'established' && step === 3) || (flow === 'recent' && step === 2) || (flow === 'student' && step === 2);
 
   return (
-    <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 p-4 sm:p-6 lg:p-10">
-      <ThemeControls className="w-full max-w-2xl justify-end" />
-      <div className="tab-in w-full max-w-2xl bg-surface border border-rule p-6 sm:p-8 lg:p-10 relative panel">
+    <div className="min-h-[100dvh] flex flex-col items-center justify-center p-3 sm:p-5">
+      <OnboardingBackdrop />
+      <div className={cardClass('max-w-2xl')}>
         <OnboardingProgress current={step + 1} total={totalSteps} />
 
-        <h1 key={`${flow}-${step}`} className="tab-in font-heading text-3xl font-semibold text-ink tracking-tight mb-8">
-          {(flow === 'post_college' && ['Your undergrad', 'Beyond undergrad', 'Work and contact', 'Help Chaps find you'][step - 1]) || (flow === 'student' && 'What are you thinking about?') || 'Tell us about yourself'}
+        <h1 key={`${flow}-${step}`} className="tab-in font-heading text-[1.75rem] leading-tight sm:text-3xl font-semibold text-ink tracking-tight mb-3 sm:mb-5">
+          {(flow === 'post_college' && ['Your Westlake years', 'Your undergrad', 'Graduate degrees', 'Your work', 'Staying in touch'][step - 1]) || (flow === 'student' && ['Your time at Westlake', 'What are you thinking about?'][step - 1]) || 'Tell us about yourself'}
         </h1>
 
-        <form onSubmit={isLastStep ? handleSubmit : (e) => { e.preventDefault(); handleNext(); }} className="space-y-6">
+        <form onSubmit={isLastStep ? handleSubmit : (e) => { e.preventDefault(); handleNext(); }} className="space-y-4 sm:space-y-5">
           <AnimatePresence mode="wait" custom={dir}>
             <motion.div
               key={`${flow}-${step}`}
@@ -787,7 +824,7 @@ export default function OnboardingFlow({ session }) {
               initial="enter"
               animate="center"
               exit="exit"
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              transition={transition.base}
               className="stagger-in"
             >
               {renderFields()}
@@ -795,7 +832,7 @@ export default function OnboardingFlow({ session }) {
           </AnimatePresence>
 
           {!isSelectorStep && (
-            <div className="flex items-center justify-between pt-5 border-t border-rule">
+            <div className="flex items-center justify-between pt-4 border-t border-rule">
               {step > 1 ? (
                 <button
                   type="button"
@@ -834,29 +871,65 @@ export default function OnboardingFlow({ session }) {
   );
 }
 
-// Status bar across the top of the onboarding card.
+// Mile markers along a road across the top of the onboarding card: posts
+// you have passed are navy, the one you are at is red, the rest are open.
+// The stretch of road you just walked fills in from the left.
 function OnboardingProgress({ current, total }) {
+  const reduce = useReducedMotion();
   return (
-    <div className="mb-8">
-      <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-medium text-ink-muted">Step {current} of {total}</p>
-        <ChapLogo className="h-6 w-auto" />
-      </div>
+    <div className="mb-4 sm:mb-6 flex items-end gap-4 sm:gap-5">
       <div
-        className="h-1.5 w-full bg-sunken overflow-hidden rounded-full"
+        className="flex flex-1 items-end"
         role="progressbar"
         aria-label="Onboarding progress"
         aria-valuemin={1}
         aria-valuemax={total}
         aria-valuenow={current}
+        aria-valuetext={`Step ${current} of ${total}`}
       >
-        <motion.div
-          className="h-full bg-action rounded-full"
-          initial={false}
-          animate={{ width: `${(current / total) * 100}%` }}
-          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-        />
+        {Array.from({ length: total }, (_, i) => {
+          const n = i + 1;
+          return (
+            <Fragment key={n}>
+              {n > 1 && (
+                <span aria-hidden="true" className="relative mb-[5px] h-[5px] flex-1 bg-rule-strong">
+                  {n <= current && (
+                    // Scaled from the left rather than widened, so it never reflows.
+                    <motion.span
+                      key={n === current ? `walk-${current}` : 'walked'}
+                      className="absolute inset-0 origin-left bg-ink"
+                      initial={reduce || n < current ? false : { scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      transition={transition.slow}
+                    />
+                  )}
+                  <span className="absolute inset-x-1 top-1/2 -translate-y-1/2 border-t border-dashed border-[#F4EEE1]/80" />
+                </span>
+              )}
+              <MileMarker n={n} size={24} state={n < current ? 'done' : n === current ? 'here' : 'ahead'} />
+            </Fragment>
+          );
+        })}
       </div>
+      <div className="flex shrink-0 items-center gap-3">
+        <ChapLogo className="h-6 w-auto" />
+        <ThemeControls />
+      </div>
+    </div>
+  );
+}
+
+// The onboarding card: one shape for every step, so only its width changes.
+const cardClass = (width) =>
+  `tab-in blk relative w-full ${width} border-2 border-ink p-4 sm:p-7 lg:px-9 lg:py-7 shadow-[6px_6px_0_var(--color-westlake-red)]`;
+
+// Hill Country at sundown behind the card, filling the screen. The scene is
+// drawn to its bottom edge, so tall screens show more sky and wide ones more
+// of the hills to either side.
+function OnboardingBackdrop() {
+  return (
+    <div className="poster pointer-events-none fixed inset-0 -z-10 bg-[#F6E9CC]" aria-hidden="true">
+      <PosterArt name="sunset" className="absolute inset-0 w-full h-full" />
     </div>
   );
 }

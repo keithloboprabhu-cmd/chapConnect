@@ -1,0 +1,334 @@
+"""Generates the Pride of the Hills artwork used across the app.
+
+Run:  python3 scripts/hills_art/build.py
+Out:  src/art/hillsArt.js  (SVG inner markup strings plus anchor points)
+
+The art is the screenprint landscape of the Pride of the Hills design: layered
+ridges with live oak and Ashe juniper, stair-step limestone, Lake Austin and
+the Pennybacker Bridge, bluebonnets and Indian paintbrush, and red trail
+blazes. React renders each string inside an <svg> with its viewBox and adds
+live labels on top.
+"""
+import json
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+from hills import *  # noqa: E402,F401
+
+OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'src', 'art', 'hillsArt.js')
+
+
+STONE, STONE_SHADE, STONE_LINE, STONE_DARK = INK['bluff'], '#CDB993', INK['strata'], '#A38D60'
+RUST, RUST_HI, RUST_LO = '#8A4527', '#C2703F', '#4E2615'
+
+
+def hero(W=1440, H=680):
+    """The Home poster: Hill Country at sundown, looking across the canyon of
+    Lake Austin to the Pennybacker Bridge. The ridges step back in five inks;
+    the bridge's arch lands on stair-step limestone bluffs; bluebonnets
+    blanket the far slopes and stand one by one in the meadow in front. The
+    upper left stays open sky for the page's headline, and a phone's crop is
+    centred on the bridge."""
+    out = []
+    # sky: three flat bands joined by halftone rows, and the setting sun
+    e1, e2 = 336, 402
+    hd, hr = halftone_rows('hht', e1, W, INK['sky2'])
+    hd2, hr2 = halftone_rows('hhu', e2, W, INK['sky3'])
+    hw, hwr = halftone_rows('hhw', 566, 320, '#8EA2CA', rows=((4, 1.8), (11, 1.4), (18, 1.0), (25, .6)), pitch=7)
+    out.append(f'<defs>{defs_flora("hlf")}{hd}{hd2}{hw}</defs>')
+    out.append(f'<rect width="{W}" height="{H}" fill="{INK["sky1"]}"/>{hr}')
+    out.append(f'<rect y="{e1}" width="{W}" height="{H}" fill="{INK["sky2"]}"/>{hr2}')
+    out.append(f'<rect y="{e2}" width="{W}" height="{H}" fill="{INK["sky3"]}"/>')
+    out.append(sun(1250, 422, 70, INK['sky3'], ((8, 3), (19, 4), (31, 5), (44, 6))))
+
+    def layer(pts, fill, trees=(), step=2.0):
+        f = base_fn(pts)
+        out.append(f'<path d="{poly_d([(-2, H + 2)] + crest_pts(f, trees, -2, W + 2, step) + [(W + 2, H + 2)])}" fill="{fill}"/>')
+        return f
+
+    # far hills, kept calm: long flat mesa tops and soft domes, few trees
+    r5 = [(0, 438), (110, 428), (250, 428), (330, 438), (450, 432), (560, 442), (680, 448), (760, 446), (860, 434), (960, 424), (1170, 424), (1240, 436), (1330, 430), (1440, 436)]
+    f5 = layer(r5, INK['r5'], step=4)
+    r4 = [(0, 468), (120, 454), (200, 454), (300, 464), (420, 452), (540, 468), (640, 488), (720, 496), (800, 488), (900, 464), (980, 452), (1060, 452), (1140, 464), (1270, 454), (1440, 466)]
+    layer(r4, INK['r4'], auto_trees(base_fn(r4), 0, W, 2.4, 3.6, 26, 41, juniper=.6, avoid=[(640, 800)]), step=3)
+    # the hills behind the canyon part to let the lake through
+    r3 = [(0, 500), (150, 486), (300, 496), (440, 484), (540, 500), (610, 532), (668, 556), (720, 562), (772, 556), (830, 532), (900, 504), (1000, 494), (1100, 500), (1210, 486), (1320, 494), (1440, 488)]
+    f3 = layer(r3, INK['r3'], auto_trees(base_fn(r3), 0, W, 3.4, 5.6, 22, 31, avoid=[(590, 850), (1195, 1225)], juniper=.5))
+    # the lake under the bridge, with the bright sky reflected in halftone
+    out.append(f'<path d="M560 566H880V640H560Z" fill="{INK["lake"]}"/><g transform="translate(560 0)">{hwr}</g>')
+
+    # The canyon walls. Each is one hill, cedar and oak on top, that breaks off
+    # to the water in stair-step limestone: a vertical face for each bed, each
+    # stepping out on a ledge. The bridge's ends sit on the bluffs.
+    deck = 548
+
+    def stairs(x0, y0, x1, y1, cuts, lean):
+        pts = [(x0, y0)]
+        prev = 0.0
+        for c in cuts:
+            pts.append((x0 + (x1 - x0) * prev + lean, y0 + (y1 - y0) * (prev + (c - prev) * 0.82)))
+            pts.append((x0 + (x1 - x0) * c, y0 + (y1 - y0) * c))
+            prev = c
+        return pts
+
+    r2l = [(0, 548), (140, 532), (300, 516), (420, 500), (470, 506), (520, 528), (566, 548)]
+    faceL = stairs(566, 552, 598, 616, (0.2, 0.42, 0.56, 0.8, 1.0), 1.2)
+    top_l = crest_pts(base_fn(r2l), [(232, 15, 'o'), (258, 11, 'o'), (360, 10, 'j'), (440, 9, 'j')], -2, 566)
+    out.append(f'<path d="{poly_d(top_l + faceL + [(598, H + 2), (-2, H + 2)])}" fill="{INK["r2"]}"/>')
+    r2r = [(874, 548), (920, 528), (970, 506), (1020, 498), (1100, 524), (1200, 556), (1320, 548), (1440, 556)]
+    faceR = stairs(874, 552, 842, 616, (0.24, 0.4, 0.62, 0.82, 1.0), -1.2)
+    top_r = crest_pts(base_fn(r2r), [(1000, 13, 'o'), (1024, 10, 'o'), (1300, 10, 'j')], 874, W + 2)
+    out.append(f'<path d="{poly_d([(842, H + 2)] + list(reversed(faceR)) + top_r + [(W + 2, H + 2)])}" fill="{INK["r2"]}"/>')
+
+    def bluff(face, edge, fill, line):
+        """The rock face: the bluff's profile on one side, the ragged edge of
+        the cedar on the other, a shadow under every ledge and a bedding line."""
+        poly = face + edge
+        s = f'<path d="{poly_d(poly)}" fill="{fill}"/>'
+        for (xa, ya), (xb, yb) in zip(face[1::2], face[2::2]):
+            y = max(ya, yb) + 0.6
+            s += ''.join(f'<path d="M{u:.1f} {y:.1f}H{v:.1f}" stroke="{line}" stroke-width="2.6"/>' for u, v in hspans(poly, y))
+            s += ''.join(f'<path d="M{u + 4:.1f} {y + 5.5:.1f}H{v - 5:.1f}" stroke="{line}" stroke-width="1"/>' for u, v in hspans(poly, y + 5.5) if v - u > 10)
+        return s
+    # the left bluff faces the sun; the right one is in its own shadow
+    out.append(bluff(faceL, [(486, 616), (494, 606), (490, 597), (500, 588), (497, 578), (507, 570), (505, 561), (514, 552)], STONE, STONE_LINE))
+    out.append(bluff(faceR, [(954, 616), (946, 606), (950, 597), (940, 588), (943, 578), (933, 570), (935, 561), (926, 552)], STONE_SHADE, STONE_DARK))
+    for x, y0, y1 in [(530, 556, 562), (548, 571, 578), (520, 590, 598), (562, 604, 612), (540, 606, 613),
+                      (906, 557, 564), (890, 570, 578), (922, 592, 600), (874, 604, 612), (900, 606, 613)]:
+        out.append(f'<path d="M{x} {y0}V{y1}" stroke="{STONE_DARK if x > 720 else STONE_LINE}" stroke-width="1.2"/>')
+    for x, y, h in [(482, 618, 15), (493, 619, 10), (488, 590, 11), (950, 618, 14), (960, 619, 10), (954, 590, 11)]:
+        out.append(cedar(x, y, h, INK['r2']))
+    # open water in front of the bluffs' feet
+    out.append(f'<path d="M598 616H842C876 628 906 642 926 662H514C544 642 570 628 598 616Z" fill="{INK["lake"]}"/>')
+    for x, y, w in [(700, 580, 40), (650, 594, 56), (760, 600, 50), (620, 628, 70), (740, 634, 64)]:
+        out.append(f'<path d="M{x} {y}h{w}" stroke="{INK["paper"]}" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>')
+
+    # Pennybacker Bridge (Loop 360): one weathering-steel arch springing from
+    # the bluffs. It passes under the roadway near each end (short columns carry
+    # the road) and rises above it in the middle (the road hangs from it).
+    ax0, ax1, ay = 591, 849, 602
+    apex = deck - 48
+    cy = 2 * apex - ay        # quadratic control point that puts the crown at apex
+    mid = (ax0 + ax1) / 2
+
+    def arch_y(x):
+        t = (x - ax0) / (ax1 - ax0)
+        return (1 - t) ** 2 * ay + 2 * (1 - t) * t * cy + t * t * ay
+    arch = f'M{ax0} {ay} Q{mid} {cy} {ax1} {ay}'
+    out.append(f'<path d="M{ax0 + 3} {ay - 4} Q{mid} {cy - 8} {ax1 - 3} {ay - 4}" fill="none" stroke="{RUST_LO}" stroke-width="4.5"/>')
+    for x in range(ax0 + 9, ax1 - 4, 10):
+        y = arch_y(x)
+        if y > deck + 3:
+            out.append(f'<path d="M{x} {deck}V{y:.1f}" stroke="{RUST_LO}" stroke-width="2.4"/>')
+        elif y < deck - 3:
+            out.append(f'<path d="M{x} {y:.1f}V{deck}" stroke="{RUST_LO}" stroke-width="1" opacity=".85"/>')
+    out.append(f'<path d="{arch}" fill="none" stroke="{RUST}" stroke-width="7"/>')
+    out.append(f'<path d="{arch}" fill="none" stroke="{RUST_HI}" stroke-width="1.5" transform="translate(0 -2.4)"/>')
+    out.append(f'<path d="M494 {deck + 2.5}H946" stroke="{RUST_LO}" stroke-width="8"/>'
+               f'<path d="M494 {deck}H946" stroke="{RUST}" stroke-width="3.2"/>'
+               f'<path d="M494 {deck - 4}H946" stroke="{INK["paper"]}" stroke-width="1.2" opacity=".85"/>')
+    # the road runs on into the hills behind the cedar
+    for x, y, h in [(488, 553, 22), (503, 553, 15), (952, 553, 21), (938, 553, 14)]:
+        out.append(cedar(x, y, h, INK['r2']))
+
+    # bluebonnets blanketing the far slopes
+    fl = base_fn([(150, 590), (260, 576), (380, 572), (470, 584)])
+    out.append(carpet(150, 474, lambda x: fl(x) + 5 * math.sin(x / 47) ** 2, 640, 21, fill='#3A55AE'))
+    fr = base_fn([(1150, 588), (1260, 578), (1350, 576), (1440, 584)])
+    out.append(carpet(1140, 1446, lambda x: fr(x) + 5 * math.sin(x / 41) ** 2, 640, 22, fill='#3A55AE'))
+
+    # the meadow in front, with its flowers one by one. It dips in the middle,
+    # where it keeps clear of the water, and leaves room for the trailhead.
+    r1 = [(0, 604), (160, 592), (340, 606), (480, 600), (590, 616), (700, 644), (800, 650), (900, 634), (1000, 618), (1100, 612), (1240, 620), (1440, 608)]
+    f1 = base_fn(r1)
+    out.append(f'<path d="{poly_d([(-2, H + 2)] + crest_pts(f1, [], -2, W + 2, 4) + [(W + 2, H + 2)])}" fill="{INK["r1"]}"/>')
+    out.append(meadow('hlf', f1, -4, W + 4, H, 7,
+                      gap=13, paintbrush=0.05,
+                      skip=lambda x, y: (560 < x < 880 and y < f1(x) + 14) or (930 < x < 1000 and y > H - 40)
+                      or ((x < 150 or x > 1290) and y > H - 34)))
+    # a few tall ones in the corners, close enough to touch
+    out.append(''.join(flower('hlf', k, x, y, sc) for x, y, sc, k in [
+        (16, 686, 3.0, 'bb'), (50, 690, 2.5, 'bb'), (84, 686, 2.6, 'pb'), (118, 691, 2.2, 'bb'),
+        (1318, 691, 2.2, 'bb'), (1352, 686, 2.7, 'bb'), (1388, 690, 2.4, 'pb'), (1422, 686, 3.0, 'bb')]))
+
+    # the trail from Westlake (the meadow) to a college (the third ridge) and
+    # on to a city (the far ridge), a red blaze at each stop
+    td = (f'M964 {H} C992 664 1046 636 1100 {f1(1100) - 2:.1f} '
+          f'C1136 600 1158 574 1170 550 C1182 526 1196 506 1210 {f3(1210) - 1:.1f} '
+          f'C1228 474 1214 456 1192 448 C1170 440 1150 436 1140 {f5(1140) - 1:.1f}')
+    out.append(trail(td, w=2.8, dash='8 6'))
+    out.append(blaze(1100, f1(1100) - 3, w=12, h=19))
+    out.append(blaze(1210, f3(1210) - 2, w=11, h=17))
+    out.append(blaze(1140, f5(1140) - 2, w=9, h=14))
+    anchors = {
+        # the Westlake sign hangs over its blaze (right ends aligned), clear
+        # of the bridge's east abutment and the cedar beside it
+        'start': [1106, round(f1(1100) - 65, 1)],
+        'mid': [1194, round(f3(1210) - 30, 1)],
+        'end': [1120, round(f5(1140) - 50, 1)],
+    }
+    # two red-tailed hawks riding the evening air, clear of the headline
+    for x, y, k in [(930, 200, 1.0), (990, 232, 0.72)]:
+        out.append(f'<path class="hawk" fill="{INK["r3"]}" transform="translate({x} {y}) scale({k})" '
+                   'd="M0 0C-5 -1.5 -10 -4.5 -17 -9C-12 -3.5 -7 .5 -2 2.4L-1.4 5H1.4L2 2.4C7 .5 12 -3.5 17 -9C10 -4.5 5 -1.5 0 0Z"/>')
+    # Ground line of the meadow, every `step` px, so the intro's running Chap
+    # can keep its feet on the hill.
+    run = [round(f1(x), 1) for x in range(0, W + 1, 5)]
+    return {'viewBox': f'0 0 {W} {H}', 'markup': ''.join(out), 'anchors': anchors, 'run': run, 'step': 5}
+
+
+def ground_strip(W=1440, H=150):
+    """The foreground band for page footers: two near ridges, a live oak motte,
+    an Aermotor windmill on the far ridge, and bluebonnets and paintbrush
+    spaced along the front, so each reads as a plant."""
+    out = [f'<defs>{defs_flora("glf")}</defs>']
+    a = [(-20, 70), (160, 52), (340, 74), (520, 50), (700, 70), (880, 48), (1060, 72), (1240, 54), (1460, 66)]
+    b = [(-20, 104), (200, 92), (420, 110), (640, 96), (860, 112), (1080, 94), (1300, 108), (1460, 98)]
+    pa, fa = ridge(a, W, H + 2, INK['r4'], auto_trees(base_fn(a), 0, W, 3, 5.5, 14, 71))
+    pb, fb = ridge(b, W, H + 2, INK['r1'], [(140, 22, 'o'), (178, 15, 'o'), (420, 12, 'j'), (980, 14, 'j'), (1010, 10, 'j'), (1330, 20, 'o')])
+    out.append(pa)
+    wx, wy = 1180, fa(1180)
+    out.append(f'<g stroke="#46597F" stroke-width="1.4" fill="none"><path d="M{wx - 7} {wy}L{wx} {wy - 40}L{wx + 7} {wy}M{wx - 5} {wy - 14}H{wx + 5}M{wx - 3} {wy - 27}H{wx + 3}"/></g>'
+               + ''.join(f'<path d="M{wx} {wy - 41}l{dx} {dy}" stroke="#46597F" stroke-width="1.8"/>' for dx, dy in [(9, -3), (7, 7), (-3, 9), (-9, 3), (-7, -7), (3, -9)])
+               + f'<path d="M{wx} {wy - 41}h-13l-3 -3v6l3 -3" fill="#46597F"/>')
+    out.append(pb)
+    out.append(meadow('glf', fb, -4, W + 4, H, 13, size=(0.55, 1.05), gap=12, paintbrush=0.07))
+    return {'viewBox': f'0 0 {W} {H}', 'markup': ''.join(out)}
+
+
+def divider(W=1440, H=54, seed=4):
+    a = [(x, 30 + (seed * 7 + i * 13) % 14) for i, x in enumerate(range(-40, 1500, 150))]
+    b = [(x, 40 + (seed * 5 + i * 11) % 12) for i, x in enumerate(range(-90, 1500, 190))]
+    pa, _ = ridge(a, W, H, '#B3BCCD', auto_trees(base_fn(a), 0, W, 2, 3.4, 12, seed))
+    pb, _ = ridge(b, W, H, '#7C8BA8', auto_trees(base_fn(b), 0, W, 3, 5, 18, seed + 1))
+    return {'viewBox': f'0 0 {W} {H}', 'markup': pa + pb}
+
+
+def strip_svg(svg):
+    """mini_landscape returns a full <svg>; keep only its inside."""
+    inner = svg[svg.index('>') + 1:svg.rindex('</svg>')]
+    return inner
+
+
+def card_lands():
+    """Card-header landscapes, one per trail length (2 to 4 stops) and seed."""
+    out = {}
+    stops_for = {2: [.15, .62], 3: [.12, .5, .88], 4: [.1, .4, .68, .92]}
+    for n, stops in stops_for.items():
+        for k, seed in enumerate((11, 23, 37, 52)):
+            sun_x = (.78, None, .85, .3)[k]
+            out[f'{n}-{k}'] = strip_svg(mini_landscape(420, 92, seed + n, stops, f'c{n}{k}', sun_x=sun_x))
+    return {'viewBox': '0 0 420 92', 'variants': out}
+
+
+def wide_land():
+    """Profile and match header: a taller mini landscape with a four-stop trail."""
+    return {'viewBox': '0 0 900 200', 'markup': strip_svg(mini_landscape(900, 200, 14, [.06, .34, .62, .9], 'wl', sun_x=.8))}
+
+
+def ticket_land(w=400, h=120):
+    a = [(-20, 70), (90, 58), (200, 74), (300, 54), (420, 66)]
+    b = [(-20, 92), (120, 80), (240, 96), (340, 84), (420, 90)]
+    pa, _ = ridge(a, w, h, '#7C8BA8', auto_trees(base_fn(a), 0, w, 2.5, 4, 14, 3))
+    pb, fb = ridge(b, w, h, '#102047', auto_trees(base_fn(b), 0, w, 4, 7, 26, 4, avoid=[(290, 330)]))
+    tx, ty = 312, fb(312)
+    tower = (f'<path d="M{tx} {ty}V{ty - 52}" stroke="#102047" stroke-width="3"/>'
+             f'<rect x="{tx - 13}" y="{ty - 66}" width="26" height="14" fill="#102047"/>'
+             + ''.join(f'<circle cx="{tx - 8 + i * 5.3:.1f}" cy="{ty - 62 + j * 6}" r="1.9" fill="#F0A81E"/>' for i in range(4) for j in range(2))
+             + f'<path d="M{tx - 13} {ty - 52}L{tx - 70} {ty - 8}M{tx + 13} {ty - 52}L{tx + 64} {ty - 10}" stroke="#F0A81E" stroke-width="1" opacity=".55"/>')
+    return {'viewBox': f'0 0 {w} {h}', 'markup': f'<rect width="{w}" height="{h}" fill="#F3DDA8"/>{pa}{tower}{pb}'}
+
+
+def trails_teaser(w=460, h=170):
+    rows = [('#B3BCCD', 64, 1), ('#7C8BA8', 92, 2), ('#46597F', 120, 3), ('#102047', 150, 4)]
+    s = f'<rect width="{w}" height="{h}" fill="#F6E9CC"/>'
+    fns = []
+    for tone, base, i in rows:
+        pts = [(x, base + ((i * 37 + k * 23) % 17) - 8) for k, x in enumerate(range(-30, w + 60, 70))]
+        p, f = ridge(pts, w, h, tone, auto_trees(base_fn(pts), 0, w, 1.5 + i, 2.5 + i * 1.4, 18 - i * 2, 60 + i))
+        s += p
+        fns.append(f)
+    heavy = f'M230 {h} C210 140 120 {fns[2](150):.0f} 150 {fns[2](150) - 1:.0f} C180 {fns[2](150) - 12:.0f} 250 {fns[1](260) + 8:.0f} 260 {fns[1](260) - 1:.0f} C270 80 300 70 320 {fns[0](320) - 1:.0f}'
+    light1 = f'M230 {h} C260 150 360 {fns[2](360) + 6:.0f} 370 {fns[2](360) - 1:.0f} C380 100 410 90 420 {fns[0](420) - 1:.0f}'
+    light2 = f'M230 {h} C200 150 70 130 60 {fns[1](60) - 1:.0f} C50 80 70 70 80 {fns[0](80) - 1:.0f}'
+    s += trail(light1, w=1.8, dash='4 4', under_op=.45) + trail(light2, w=1.8, dash='4 4', under_op=.45)
+    s += f'<path d="{heavy}" fill="none" stroke="#102047" stroke-width="7" stroke-linecap="round" opacity=".55"/><path d="{heavy}" fill="none" stroke="#C8102E" stroke-width="4" stroke-linecap="round"/>'
+    s += pier(230, h - 2, 20)
+    s += blaze(150, fns[2](150) - 1) + blaze(260, fns[1](260) - 1) + blaze(320, fns[0](320) - 1, w=8, h=13)
+    s += blaze(370, fns[2](360) - 1, fill='#102047', w=8, h=13) + blaze(60, fns[1](60) - 1, fill='#102047', w=8, h=13)
+    return {'viewBox': f'0 0 {w} {h}', 'markup': s}
+
+
+def trail_map(W=900, H=1000):
+    """Base art for the Trails view: eight ridges climbing from the Westlake
+    trailhead (front) to the career peaks on the horizon, Lake Austin and the
+    Pennybacker Bridge in the second ridge, wildflowers along the bottom. The
+    ridge crest heights are exported so trails can be drawn on them live."""
+    TONES = ['#102047', '#1B2B54', '#2C3F6C', '#435680', '#5F7098', '#8391AE', '#A6B0C6', '#C2C9D7']
+    o = []
+    hd, hr = halftone_rows('tmht', 250, W, INK['sky2'])
+    o.append(f'<defs>{hd}{defs_flora("tmf")}</defs>')
+    o.append(f'<rect y="-600" width="{W}" height="{H + 600}" fill="{INK["sky1"]}"/>{hr}<rect y="250" width="{W}" height="{H}" fill="{INK["sky2"]}"/><rect y="318" width="{W}" height="{H}" fill="{INK["sky3"]}"/>')
+    o.append(sun(560, 352, 46, INK['sky3'], ((4, 2.5), (12, 3.5), (21, 4.5), (31, 5))))
+    rows = {
+        7: [(-20, 392), (60, 372), (120, 340), (170, 372), (240, 384), (300, 344), (350, 380), (420, 388), (480, 348), (530, 380), (600, 386), (660, 336), (720, 380), (770, 384), (812, 340), (860, 378), (920, 386)],
+        6: [(-20, 448), (90, 430), (180, 446), (260, 424), (340, 440), (430, 450), (520, 428), (600, 440), (700, 424), (790, 446), (920, 432)],
+        5: [(-20, 520), (80, 500), (150, 500), (220, 514), (320, 496), (420, 516), (520, 498), (600, 498), (680, 516), (790, 494), (920, 512)],
+        4: [(-20, 596), (100, 578), (200, 590), (300, 572), (400, 594), (500, 580), (620, 596), (720, 574), (850, 584), (920, 596)],
+        3: [(-20, 676), (100, 664), (200, 650), (300, 670), (420, 680), (560, 652), (650, 672), (760, 654), (860, 670), (920, 662)],
+        2: [(-20, 760), (120, 744), (240, 762), (340, 746), (460, 764), (580, 740), (700, 760), (820, 744), (920, 758)],
+        1: [(-20, 846), (110, 828), (230, 842), (300, 836), (336, 874), (424, 874), (460, 836), (560, 826), (700, 844), (820, 832), (920, 846)],
+        0: [(-20, 940), (110, 924), (260, 936), (380, 926), (450, 922), (560, 934), (700, 920), (840, 936), (920, 928)],
+    }
+    tsize = {7: (1.2, 2.2, 6), 6: (1.8, 3, 8), 5: (2.4, 4, 10), 4: (3, 5, 12), 3: (4, 6.5, 14), 2: (5, 8, 17), 1: (6.5, 10, 22), 0: (9, 14, 30)}
+    avoid = {7: [(110, 130), (290, 310), (470, 490), (650, 670), (802, 822)], 1: [(300, 460)], 0: [(420, 480)]}
+    crest = {}
+    for r in range(7, -1, -1):
+        pts = rows[r]
+        a, b, g = tsize[r]
+        p, f = ridge(pts, W, H, TONES[r], auto_trees(base_fn(pts), 0, W, a, b, g, 300 + r, avoid=avoid.get(r, ())))
+        crest[r] = [round(f(x), 1) for x in range(0, W + 1, 5)]
+        if r == 1:
+            o.append(f'<path d="M290 846H470V880H290Z" fill="{INK["lake"]}"/>')
+            o.append(''.join(f'<path d="M{x} {y}h{w}" stroke="#F4EEE1" stroke-width="1.4" stroke-linecap="round" opacity=".7"/>' for x, y, w in [(352, 858, 26), (392, 864, 30), (370, 870, 18)]))
+            o.append('<path d="M340 872 Q380 772 420 872" fill="none" stroke="#C8102E" stroke-width="4"/>')
+            o.append(''.join(f'<path d="M{x} {872 - 2 * 50 * ((x - 340) / 80) * (1 - (x - 340) / 80) * 2:.1f}V852" stroke="#102047" stroke-width=".9"/>' for x in range(352, 412, 6)))
+        o.append(p)
+        if r == 1:
+            o.append('<path d="M326 852H434" stroke="#102047" stroke-width="4"/>')
+    # keep the ground clear where the trails meet the school's trailhead pier
+    # (TrailsView TRAILHEAD = 450), so the lines and the marker read cleanly
+    # few paintbrush: red on this map means your path and the college blazes
+    o.append(meadow('tmf', f, -4, W + 4, H, 9, size=(0.6, 1.25), gap=11, paintbrush=0.04,
+                    skip=lambda x, y: abs(x - 450) < 34 + (y - f(x)) * 0.35 and y < f(x) + 46))
+    o.append(f'<rect y="{H}" width="{W}" height="300" fill="#102047"/>')
+    return {'viewBox': f'0 0 {W} {H}', 'markup': ''.join(o), 'crest': crest, 'step': 5}
+
+
+def grain():
+    return grain_defs('grainf')
+
+
+def main():
+    art = {
+        'hero': hero(),
+        'ground': ground_strip(),
+        'divider': divider(),
+        'cards': card_lands(),
+        'wide': wide_land(),
+        'ticket': ticket_land(),
+        'teaser': trails_teaser(),
+        'trailmap': trail_map(),
+    }
+    js = ('// Generated by scripts/hills_art/build.py. Do not edit by hand.\n'
+          '// Screenprint artwork from the Limestone (Pride of the Hills) redesign.\n'
+          f'const ART = {json.dumps(art)};\nexport default ART;\n')
+    with open(OUT, 'w') as fh:
+        fh.write(js)
+    print(OUT, len(js))
+
+
+if __name__ == '__main__':
+    main()

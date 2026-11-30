@@ -13,10 +13,9 @@
           if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
             document.documentElement.classList.add('dark');
           }
-          // Colour-and-type scheme, independent of light/dark.
-          if (localStorage.getItem('cc_scheme') === 'ivy') {
-            document.documentElement.classList.add('ivy');
-          }
+          // The Ivy scheme was retired; drop any saved choice so everyone
+          // gets Pride of the Hills.
+          localStorage.removeItem('cc_scheme');
         } catch (e) {}
       })();
     </script>

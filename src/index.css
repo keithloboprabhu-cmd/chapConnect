@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&family=Sanchez:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Besley:wght@600..900&family=Libre+Franklin:ital,wght@0,400..800;1,400..700&family=Barlow+Semi+Condensed:ital,wght@0,500;0,600;0,700;1,600;1,700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600&display=swap');
 @import "tailwindcss";
 
 /* Dark mode toggled by a `.dark` class on <html>. */
@@ -17,9 +17,39 @@
      second face. Sanchez is the slab in the Eanes logo and ships in ONE weight
      (400), so it is reserved for the wordmark, which is set in a synthesised
      bold. */
-  --font-sans: 'Gotham', 'Montserrat', Arial, Helvetica, ui-sans-serif, system-ui, sans-serif;
-  --font-heading: 'Gotham', 'Montserrat', Arial, Helvetica, ui-sans-serif, system-ui, sans-serif;
-  --font-wordmark: 'Sanchez', Georgia, 'Times New Roman', serif;
+  /* Pride of the Hills (the Limestone direction) replaces that register as the
+     default: Alfa Slab One is the closest free match to the alumni magazine
+     masthead and carries display type and the wordmark; Archivo carries body
+     text and, condensed and italic, the sticker labels. */
+  /* Type, revised: Libre Franklin (a Franklin Gothic revival, the face of
+     American scoreboards, programs and park signs) carries reading text and
+     small headings; Barlow Semi Condensed, drawn from highway and trail
+     signage, carries labels, tags and stickers. Display type is Besley, a
+     Clarendon revival: the same antique-slab family as the masthead face, but
+     with a weight axis, so it can sit lighter than Alfa Slab One's single
+     black weight (headings 700, the wordmark 800; see --display-weight). */
+  --font-sans: 'Libre Franklin', 'Franklin Gothic Medium', 'Helvetica Neue', ui-sans-serif, system-ui, sans-serif;
+  --font-sign: 'Barlow Semi Condensed', 'Libre Franklin', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Besley', 'Clarendon', Georgia, serif;
+  --font-wordmark: 'Besley', 'Clarendon', Georgia, serif;
+
+  /* ---- Pride of the Hills primitives --------------------------------------
+     Paper and ink from the screenprint poster: a warm limestone cream ground,
+     Westlake navy ink, and a five-step ridge ramp from far to near. Gold is the
+     sun; bluebonnet stays in the flowers. */
+  --color-hills-paper: #F4EEE1;
+  --color-hills-card: #FFFDF8;
+  --color-hills-bluff: #E6DAC0;
+  --color-hills-mortar: #D3C8B0;
+  --color-hills-navy: #102047;
+  --color-hills-slate: #3A4560;
+  --color-hills-slate-soft: #4A5470;
+  --color-hills-sky: #F6E9CC;
+  --color-hills-sky-deep: #EFC985;
+  --color-hills-red-soft: #F2707F;
+  --color-hills-night: #0B1530;
+  --color-hills-night-card: #13214A;
+  --color-hills-night-sunken: #0E1A3B;
 
   /* ---- Westlake brand palette --------------------------------------------
      Identity is Westlake High's own pair, with the Eanes campus colours in
@@ -94,15 +124,15 @@
 
   /* Display scale. Bold lives here, in size, not in weight. */
   --text-display: 4.25rem;
-  --text-display--line-height: 0.94;
-  --text-display--letter-spacing: -0.035em;
+  --text-display--line-height: 1;
+  --text-display--letter-spacing: 0.005em;
   --text-title: 2.5rem;
-  --text-title--line-height: 1.04;
-  --text-title--letter-spacing: -0.028em;
+  --text-title--line-height: 1.08;
+  --text-title--letter-spacing: 0.005em;
 
-  --radius: 0.375rem;
-  --radius-slight: 0.375rem;   /* controls: buttons, inputs, chips */
-  --radius-panel: 0.625rem;    /* cards, panels, tiles */
+  --radius: 0.25rem;
+  --radius-slight: 0.25rem;    /* controls: buttons, inputs, chips */
+  --radius-panel: 0.375rem;    /* cards, panels, tiles */
   --radius-full: 999px;        /* avatars, spinners, the pointer bubble */
 
   --animate-fade-up: fade-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -158,23 +188,24 @@
    Components reference these, never the primitives. A theme change remaps
    the roles; it never rewrites a component. */
 :root {
-  --canvas: var(--color-paper);
-  --surface: var(--color-paper-raised);
-  --surface-sunken: var(--color-paper-sunken);
-  /* Body ink is Westlake Navy itself, so text and the navy field are the same
-     pigment at different scales. */
-  --ink: var(--color-westlake-navy);
-  --ink-muted: #525d79;
-  --ink-faint: #606a84;
-  --rule: var(--color-hairline);
-  --rule-strong: var(--color-hairline-strong);
+  --canvas: var(--color-hills-paper);
+  --surface: var(--color-hills-card);
+  --surface-sunken: #EFE6D3;
+  /* Body ink is the poster navy: 14.2:1 on the cream ground. */
+  --ink: var(--color-hills-navy);
+  --ink-muted: var(--color-hills-slate);       /* 8.6:1 on cream */
+  --ink-faint: var(--color-hills-slate-soft);  /* 6.8:1 on cream */
+  --rule: var(--color-hills-mortar);
+  --rule-strong: #8C8574;
+  /* Controls are cut with a navy edge, like a printed sticker. */
+  --edge: var(--color-hills-navy);
   --action: var(--color-westlake-red);
   --action-hover: var(--color-westlake-red-deep);
   --action-ink: #ffffff;
   --focus: var(--color-westlake-red);
   /* The index hue is Westlake Blue (9.99:1 on canvas). It holds class years,
      heritage marks and quoted edges. */
-  --heritage: var(--color-westlake-blue);
+  --heritage: #2C3F6C;
   /* Categorical chart series. Westlake Navy, Red and Blue lead; the campus
      colours fill the remaining three, because six categories need six
      distinguishable hues and identity roles are not involved here. Gold and
@@ -199,21 +230,47 @@
   --cursor-mark: var(--color-westlake-red-lift);
   --cursor-halo: #C8102E24;
   --cursor-rim: #fdfdfdbf;
-  --on-navy: var(--color-night-ink);
-  /* Medium Gray, straight from the palette: 6.75:1 on the field. */
-  --on-navy-muted: var(--color-eanes-gray);
+  --on-navy: var(--color-hills-paper);
+  /* 9.4:1 on the navy field. */
+  --on-navy-muted: #C9CEDB;
   --on-navy-rule: #ffffff29;
+  --accent-navy: var(--color-westlake-red);
+  --heritage-on-navy: var(--color-hills-red-soft);
+
+  /* The ridge ramp, far to near, and the sky and sun behind it. */
+  --hill-sky: var(--color-hills-sky);
+  --hill-sun: var(--color-eanes-gold);
+  --hill-sun-band: var(--color-westlake-navy);
+  --hill-0: #C2C9D7;
+  --hill-1: #8391AE;
+  --hill-2: #5F7098;
+  --hill-3: #2C3F6C;
+  --hill-4: var(--color-hills-navy);
+  --stripe-light: var(--color-hills-paper);
+  --field: var(--color-hills-navy);
 }
 
 .dark {
-  --canvas: var(--color-night);
-  --surface: var(--color-night-raised);
-  --surface-sunken: var(--color-night-sunken);
-  --ink: var(--color-night-ink);
-  --ink-muted: var(--color-night-muted);
-  --ink-faint: var(--color-night-faint);
-  --rule: var(--color-night-rule);
-  --rule-strong: var(--color-night-rule-strong);
+  --canvas: var(--color-hills-night);
+  --surface: var(--color-hills-night-card);
+  --surface-sunken: var(--color-hills-night-sunken);
+  --ink: var(--color-hills-paper);
+  --ink-muted: #C2C9D7;
+  --ink-faint: #A6B0C6;
+  --rule: #26345E;
+  --rule-strong: #5F7098;
+  --edge: #8391AE;
+  /* The hills at dusk: the ramp runs from the field navy down to the night. */
+  --hill-sky: #16294F;
+  --hill-sun: #C98A12;
+  --hill-sun-band: #16294F;
+  --hill-0: #2C3F6C;
+  --hill-1: #22325A;
+  --hill-2: #1A284B;
+  --hill-3: #131F3D;
+  --hill-4: #0B1530;
+  --stripe-light: #F4EEE1;
+  --field: #16294F;
   /* Westlake Red at full strength clears 3:1 on the night ground (3.08) and
      still carries white at 5.88, so the filled button keeps its true colour.
      Hover lifts it slightly: 3.46 shape, 5.24 with white. */
@@ -223,7 +280,7 @@
   --focus: var(--color-westlake-red-dark);
   /* Westlake Blue manages 1.69:1 here and cannot be used raw; its light tint
      reaches 6.55:1 on the raised surface. */
-  --heritage: var(--color-westlake-blue-soft);
+  --heritage: #A6B0C6;
   --series-1: var(--color-westlake-blue-soft);
   --series-2: var(--color-westlake-red-soft);
   --series-3: var(--color-eanes-sky);
@@ -237,13 +294,13 @@
   --accent-navy: var(--color-westlake-red);
   /* Raw red text manages 3.08:1 on the night ground and reads harsh at small
      sizes, so red text takes the soft tint (5.32:1). Fills keep full red. */
-  --action-text: var(--color-westlake-red-soft);
-  --heritage-on-navy: var(--color-westlake-blue-soft);
+  --action-text: var(--color-hills-red-soft);
+  --heritage-on-navy: var(--color-hills-red-soft);
   --cursor-mark: var(--color-westlake-red-soft);
   --cursor-halo: #C8102E2e;
   --cursor-rim: #0a152ecc;
-  --on-navy: var(--color-night-ink);
-  --on-navy-muted: var(--color-eanes-gray);
+  --on-navy: var(--color-hills-paper);
+  --on-navy-muted: #C2C9D7;
   --on-navy-rule: #ffffff24;
 }
 
@@ -406,11 +463,23 @@
   --color-on-navy-muted: var(--on-navy-muted);
 }
 
+/* Motion tokens, mirrored from src/lib/motion.js so CSS and framer-motion
+   share one timing system: quick, eased out, exits faster than entrances. */
+:root {
+  --dur-fast: .15s;
+  --dur-base: .3s;
+  --dur-slow: .6s;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes chip-pop { 0% { scale: 0.94; } 60% { scale: 1.04; } 100% { scale: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 /* The one authored moment: a rule draws itself across the peak. */
 @keyframes rule-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes skeleton-sweep { to { transform: translateX(100%); } }
 
 body {
   color: var(--ink);
@@ -422,7 +491,35 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
-  letter-spacing: -0.02em;
+  letter-spacing: 0.005em;
+}
+/* Display weights for the slab. Pinned so a stray font-semibold or font-black
+   never knocks a heading off the scale: headings sit at 700, the ChapConnect
+   wordmark one step heavier. Small headings drop to Libre Franklin, where a
+   slab at 18px would read crowded. */
+:root {
+  --heading-weight: 700;
+  --display-weight: 800;
+}
+:root:not(.ivy) :is(h1, h2, .font-heading):not(.font-sans) { font-weight: var(--heading-weight) !important; font-synthesis: none; }
+:root:not(.ivy) .wordmark:not(.font-sans) { font-weight: var(--display-weight) !important; font-synthesis: none; }
+:root:not(.ivy) :is(h3, h4, h5, h6) { font-family: var(--font-sans); font-weight: 800; letter-spacing: -0.01em; }
+:root:not(.ivy) body { font-size: 16px; line-height: 1.5; }
+
+/* Sticker label: signage italic, as on the bumper sticker. Sentence case so it
+   stays readable at small sizes. Short tags only, never running text. */
+.stk {
+  font-family: var(--font-sign);
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  line-height: 1.2;
+}
+.sign { font-family: var(--font-sign); }
+/* The masthead wordmark: cream slab with a red keyline, as on the magazine. */
+.wordmark-keyline {
+  color: var(--on-navy);
+  text-shadow: -1.5px -1.5px 0 var(--color-westlake-red), 1.5px -1.5px 0 var(--color-westlake-red), -1.5px 1.5px 0 var(--color-westlake-red), 1.5px 1.5px 0 var(--color-westlake-red), 0 1.5px 0 var(--color-westlake-red), 0 -1.5px 0 var(--color-westlake-red), 1.5px 0 0 var(--color-westlake-red), -1.5px 0 0 var(--color-westlake-red);
 }
 
 /* Elevation — a hairline rule, not a drop shadow. */
@@ -434,25 +531,15 @@ h1, h2, h3, h4, h5, h6 {
    very low alpha lifts the surface just enough to read as deliberate. */
 .gradient-brand,
 .navy-field {
-  background-color: var(--color-westlake-navy);
+  /* Flat poster navy: the hills band does the depth now. */
+  background-color: var(--field);
   color: var(--on-navy);
-  /* Depth from one hue at two depths. Not a multi-hue gradient. */
-  background-image: radial-gradient(
-    120% 90% at 12% 0%,
-    #002678 0%,
-    transparent 62%
-  );
 }
 /* In dark the field sits just ABOVE the canvas: Westlake Navy against the
    night ground would vanish into the page. */
 .dark .gradient-brand,
 .dark .navy-field {
-  background-color: var(--color-field-night);
-  background-image: radial-gradient(
-    120% 90% at 12% 0%,
-    #1e3564 0%,
-    transparent 62%
-  );
+  background-color: var(--field);
 }
 
 /* Duotone photography: the image is pushed into the brand's own hue so a photo
@@ -505,7 +592,7 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--color-night-ink);
 }
 /* Staggered entrance helper: set --i on children */
-.stagger > * { animation: fade-up 0.35s ease both; }
+.stagger > * { animation: fade-up var(--dur-base) var(--ease-out) both; }
 
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
@@ -557,17 +644,14 @@ h1, h2, h3, h4, h5, h6 {
    user behind it. */
 .intro-splash {
   pointer-events: none;
-  animation: intro-out 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: intro-out 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .intro-word { animation: intro-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.intro-rule {
-  transform-origin: left center;
-  animation: rule-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.3s both;
-}
 .intro-tag { animation: fade-in 0.4s ease 0.6s both; }
 
+/* Holds until the running Chap (RunningChap, done by 2.0s) has crossed. */
 @keyframes intro-out {
-  0%, 78%  { opacity: 1; }
+  0%, 80%  { opacity: 1; }
   100%     { opacity: 0; visibility: hidden; }
 }
 @keyframes intro-rise {
@@ -576,7 +660,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro-word, .intro-rule, .intro-tag { animation: none; }
+  .intro-word, .intro-tag { animation: none; }
 }
 
 /* Softened corners. Controls and fields curve just enough to read as touchable;
@@ -584,14 +668,11 @@ h1, h2, h3, h4, h5, h6 {
 button, input, select, textarea, .radius-slight {
   border-radius: var(--radius-slight);
 }
-/* The Eanes logo slab, used for the wordmark only. Set bold on purpose:
-   Sanchez ships a single weight (400), so this bold is synthesised by the
-   browser, and font-synthesis is pinned on so it can't fall back to regular. */
+/* The ChapConnect wordmark: the display slab one step heavier than headings. */
 .wordmark {
   font-family: var(--font-wordmark);
-  font-weight: 700;
-  font-synthesis-weight: auto;
-  letter-spacing: -0.015em;
+  font-weight: var(--display-weight);
+  letter-spacing: 0.005em;
 }
 
 /* Ivy has its own display face, so the wordmark defers to it there. */
@@ -720,26 +801,26 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 @layer components {
   .btn {
     @apply inline-flex items-center justify-center gap-2 h-10 px-4 text-sm font-medium whitespace-nowrap border border-transparent cursor-pointer;
-    transition: color .15s, background-color .15s, border-color .15s, box-shadow .12s ease-out, translate .12s ease-out;
+    transition: color var(--dur-fast), background-color var(--dur-fast), border-color var(--dur-fast), box-shadow .12s var(--ease-out), translate .12s var(--ease-out);
   }
   /* Buttons sit on a 2px edge and sink onto it when pressed, like a key.
      `translate` is used rather than `transform` so it composes with the
      inline transforms framer-motion sets on Magnetic buttons. */
-  .btn-primary, .btn-secondary, .btn-danger { box-shadow: 0 2px 0 var(--btn-edge); }
-  .btn-primary { --btn-edge: color-mix(in srgb, var(--action) 68%, black); }
-  .btn-secondary, .btn-danger { --btn-edge: var(--rule); }
-  .btn-secondary:hover:not(:disabled) { --btn-edge: var(--rule-strong); }
-  .btn:hover:not(:disabled) { translate: 0 -1px; }
-  .btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled), .btn-danger:hover:not(:disabled) { box-shadow: 0 3px 0 var(--btn-edge); }
-  .btn:active:not(:disabled) { translate: 0 2px; box-shadow: 0 0 0 var(--btn-edge); transition-duration: .05s; }
+  /* Buttons are stickers: a navy edge and a hard offset shadow they press into. */
+  .btn { font-weight: 700; }
+  .btn-primary, .btn-secondary, .btn-danger { box-shadow: 3px 3px 0 var(--btn-edge); }
+  .btn-primary { --btn-edge: var(--edge); }
+  .btn-secondary, .btn-danger { --btn-edge: var(--edge); border-width: 2px; }
+  .btn-sm.btn-primary, .btn-sm.btn-secondary, .btn-sm.btn-danger { box-shadow: 2px 2px 0 var(--btn-edge); }
+  .btn:active:not(:disabled) { translate: 2px 2px; box-shadow: 0 0 0 var(--btn-edge); transition-duration: .05s; }
   .btn-ghost:active:not(:disabled) { translate: 0 1px; }
   .btn:disabled { @apply opacity-50 cursor-not-allowed; }
   .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
   .btn-primary { @apply bg-action text-action-ink; }
   .btn-primary:hover:not(:disabled) { @apply bg-action-hover; }
-  .btn-secondary { @apply bg-surface text-ink border-rule; }
-  .btn-secondary:hover:not(:disabled) { @apply border-rule-strong; }
+  .btn-secondary { @apply bg-surface text-ink; border-color: var(--edge); }
+  .btn-secondary:hover:not(:disabled) { @apply bg-sunken; }
   .btn-ghost { @apply text-ink-muted; }
   .btn-ghost:hover:not(:disabled) { @apply text-ink bg-sunken; }
   .btn-danger { @apply text-bad border-bad/40; }
@@ -750,8 +831,11 @@ table, .tabular { font-variant-numeric: tabular-nums; }
   .btn-icon { @apply w-9 h-9 px-0; }
 
   .input {
-    @apply w-full h-11 px-3.5 text-base text-ink bg-sunken border border-rule transition-colors;
+    @apply w-full h-11 px-3.5 text-base text-ink bg-surface;
+    border: 2px solid var(--edge);
     border-radius: var(--radius-slight);
+    /* The focus ring eases in rather than snapping on. Paint-only properties. */
+    transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   }
   .input::placeholder { color: var(--ink-faint); }
   .input:focus {
@@ -763,14 +847,45 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 
   /* Toggle chip: set aria-pressed and the selected look follows. */
   .chip {
-    @apply inline-flex items-center gap-2 max-w-full h-9 px-3.5 text-sm font-medium bg-surface text-ink-muted border border-rule cursor-pointer transition-colors;
+    @apply inline-flex items-center gap-2 max-w-full h-9 px-3.5 text-sm font-semibold bg-surface text-ink cursor-pointer transition-colors;
+    border: 1.5px solid var(--edge);
   }
-  .chip:hover { @apply text-ink border-rule-strong; }
+  .chip:hover { @apply bg-sunken; }
   .chip { transition: color .15s, background-color .15s, border-color .15s, scale .12s ease-out; }
   .chip:active { scale: 0.95; }
   .chip[aria-pressed="true"] { animation: chip-pop .22s ease-out; }
   .chip[aria-pressed="true"] { @apply bg-ink text-canvas border-ink; }
   .chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  /* Find filters: a compact button per category that opens a menu. A set
+     filter fills navy and shows its value, with an x to clear it. */
+  .filter-trigger {
+    @apply inline-flex items-stretch h-10 text-sm font-semibold bg-surface text-ink;
+    border: 2px solid var(--edge); border-radius: var(--radius-slight);
+    box-shadow: 2px 2px 0 var(--edge);
+    transition: background-color var(--dur-fast), color var(--dur-fast);
+  }
+  .filter-trigger:hover { @apply bg-sunken; }
+  .filter-trigger.is-on { @apply bg-ink text-canvas; }
+  .filter-trigger button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .filter-menu {
+    @apply absolute top-full z-40 mt-2 bg-surface text-ink overflow-hidden;
+    width: min(20rem, calc(100vw - 2rem));
+    border: 2px solid var(--edge); border-radius: var(--radius-panel);
+    box-shadow: 4px 4px 0 var(--edge);
+  }
+  .filter-option {
+    @apply flex w-full items-center gap-2.5 min-h-11 px-3.5 text-sm text-ink cursor-pointer;
+  }
+  .filter-option:hover, .filter-option:focus-visible { @apply bg-sunken; outline: none; }
+  .filter-option.is-on { @apply font-semibold; }
+  .filter-year {
+    @apply flex flex-col items-center justify-center min-h-11 text-sm text-ink bg-surface cursor-pointer;
+    border: 1.5px solid var(--rule); border-radius: var(--radius-slight);
+  }
+  .filter-year:hover { @apply bg-sunken; }
+  .filter-year:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .filter-year[aria-pressed="true"] { @apply bg-ink text-canvas border-ink; }
 
   /* Class year as a varsity patch, set in the wordmark slab. */
   .class-badge {
@@ -786,16 +901,22 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 
   .label { @apply block text-sm font-medium text-ink mb-1.5; }
 
-  /* Cards and tiles you can act on rise a little under the pointer. */
-  .lift { transition: border-color .15s, box-shadow .2s ease-out, translate .2s ease-out; }
-  .lift:hover { border-color: var(--rule-strong); translate: 0 -3px; box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.35); }
+  /* Cards and tiles you can act on rise a little under the pointer. Hover is
+     limited to devices that really hover, so a tap on a phone doesn't leave a
+     card stuck in the air. */
+  .lift { transition: border-color var(--dur-fast), box-shadow .2s var(--ease-out), translate .2s var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) {
+    .lift:hover { border-color: var(--rule-strong); translate: 0 -3px; box-shadow: 0 10px 24px -14px rgb(0 0 0 / 0.35); }
+  }
   button.lift:active { translate: 0 0; box-shadow: none; transition-duration: .06s; }
 
   /* A tab's content settles in when you switch to it. */
-  .tab-in { animation: fade-up .28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .tab-in { animation: fade-up var(--dur-base) var(--ease-out) both; }
 
   /* Fields in an onboarding step arrive one after another, top to bottom. */
-  .stagger-in > div > * { animation: fade-up .32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  /* `backwards`, not `both`: a kept end transform would make every field its own
+     layer, and the next field would paint over an open dropdown. */
+  .stagger-in > div > * { animation: fade-up var(--dur-base) var(--ease-out) backwards; }
   .stagger-in > div > *:nth-child(2) { animation-delay: 45ms; }
   .stagger-in > div > *:nth-child(3) { animation-delay: 90ms; }
   .stagger-in > div > *:nth-child(4) { animation-delay: 135ms; }
@@ -803,10 +924,51 @@ table, .tabular { font-variant-numeric: tabular-nums; }
   .stagger-in > div > *:nth-child(n+6) { animation-delay: 225ms; }
 
   /* The dimmed backdrop behind a dialog fades in rather than snapping on. */
-  .overlay-in { animation: fade-in .18s ease-out both; }
+  .overlay-in { animation: fade-in var(--dur-fast) var(--ease-out) both; }
+
+  /* Toggle chips in a SegmentedControl: the ink fill is a pill that slides
+     between them, so the chip itself stays clear and only its text and edge
+     change. */
+  .chip-slide { transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), scale .12s ease-out; }
+  .chip.chip-slide-on, .chip.chip-slide-on:hover { background: transparent; color: var(--canvas); border-color: var(--ink); }
+
+  /* Loading placeholder: a sunken block with a soft highlight sweeping across
+     it. Only the highlight's transform animates. Reduced motion ends the
+     sweep at once, which leaves a plain block. */
+  .skeleton { position: relative; overflow: hidden; background: var(--surface-sunken); border-radius: var(--radius-slight); }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--surface) 75%, transparent), transparent);
+    animation: skeleton-sweep 1.4s var(--ease-in-out) infinite;
+  }
+
+  /* The sticky masthead gets a soft shadow once the page has scrolled under
+     it. It fades in; the header never changes size, so nothing below shifts. */
+  .masthead::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    height: 12px;
+    pointer-events: none;
+    background: linear-gradient(rgb(7 16 35 / 0.22), transparent);
+    opacity: 0;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .masthead[data-scrolled="true"]::after { opacity: 1; }
+
+  /* Underlined text links: the underline starts lighter and deepens under the
+     pointer. Colour only; on touch screens it simply stays full strength. */
+  @media (hover: hover) and (pointer: fine) {
+    :is(a, button).underline { text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); transition: text-decoration-color var(--dur-fast) var(--ease-out); }
+    :is(a, button).underline:hover { text-decoration-color: currentColor; }
+  }
 
   /* Arrows lean toward where they point. */
-  .lucide-arrow-right { transition: translate .18s ease-out; }
+  .lucide-arrow-right { transition: translate .18s var(--ease-out); }
   :is(button, a, .group):hover .lucide-arrow-right:not(.rotate-180) { translate: 3px 0; }
 
   .card {
@@ -814,3 +976,189 @@ table, .tabular { font-variant-numeric: tabular-nums; }
     border-radius: var(--radius-panel);
   }
 }
+
+/* ---- Pride of the Hills surfaces ----------------------------------------
+   The wall: cream limestone blocks set in mortar, with one clipped corner, as
+   on the redesign canvas. The poster art keeps its printed palette in both
+   modes; in dark it is dimmed a step so it does not glare. */
+.btn-navy { background: var(--color-hills-navy); color: var(--color-hills-paper); border-color: var(--color-hills-navy); box-shadow: 3px 3px 0 var(--color-westlake-red); }
+.btn-navy:hover:not(:disabled) { background: #1B2B54; }
+.btn-navy:active:not(:disabled) { translate: 2px 2px; box-shadow: 0 0 0 var(--color-westlake-red); }
+.dark .btn-navy { background: var(--color-hills-paper); color: var(--color-hills-navy); border-color: var(--color-hills-paper); }
+/* The poster headline's offset is printed in the far-ridge ink, a second
+   colour like a screenprint's, so it ties to the hills behind it. */
+.hero-h1 { font-family: var(--font-heading); text-shadow: 3px 3px 0 #B3BCCD; }
+/* The hero words sit on the poster sky, which stays light in dark mode (only
+   dimmed by .dark .poster), so the red eyebrow keeps a light-theme colour
+   there. The dark theme's soft pink measured 1.6:1 on that sky; this deeper
+   red is 4.7:1 on the dimmed sky. Ivy keeps its navy in both modes. */
+.hero-copy { --action-text: var(--color-westlake-red); }
+.dark .hero-copy { --action-text: #9E0C24; }
+.ivy .hero-copy { --action-text: var(--color-ivy-navy); }
+/* Besley is a wide face. On phones the big ChapConnect wordmark scales with
+   the screen so it stays inside a 24px gutter down to 320px wide. */
+@media (max-width: 639px) {
+  .hero-h1.wordmark { font-size: min(2.75rem, calc(13vw - 6.5px)); }
+}
+.wall { background: var(--wall); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.blk { background: var(--surface); position: relative; min-width: 0; }
+.cut { clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+.cutl { clip-path: polygon(0 0, 100% 0, 100% 100%, 18px 100%, 0 calc(100% - 18px)); }
+.blk-navy { background: var(--color-hills-navy); color: var(--color-hills-paper); }
+.dark .blk-navy { background: #1B2B54; }
+.cross-note { background: var(--note); border-left: 3px solid var(--color-westlake-red); }
+.plaque { background: #E6DAC0; border: 1px solid #BFA97C; box-shadow: inset 0 -3px 0 #CDBB93; }
+.cast { font-family: var(--font-wordmark); letter-spacing: .06em; color: #6B5A3A; text-shadow: 0 1px 0 #FBF7EE, 0 -1px 0 #9C8A64; }
+.grain { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; opacity: .16;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .06 0 0 0 0 .12 0 0 0 0 .28 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+:root { --wall: #D3C8B0; --note: #F6E9CC; }
+.dark { --wall: #070E22; --note: #1B2B54; }
+.dark .poster { filter: brightness(.86) saturate(.92); }
+
+/* ---- Themed hover and celebration motion ---------------------------------
+   Small moves that answer the pointer, each keyed to what the thing means:
+   what you share with a Chap hops, a stack of Chaps fans out, a paper plane takes off.
+   Hover effects only run on devices that really hover, everything here is
+   off under reduced motion, and only transforms move (the button lift's
+   shadow is the one paint change, as on press). */
+
+/* Bluebonnets sway around the foot of the stem (see hills/breeze.js). */
+.bb { transform-box: fill-box; transform-origin: 50% 100%; }
+
+@keyframes stop-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-5px) scale(1.12); } }
+/* A diamond turned a quarter looks the same, so it can spin and land still. */
+@keyframes stop-hop-spin { 0% { transform: none; } 45% { transform: translateY(-5px) rotate(45deg) scale(1.12); } 100% { transform: rotate(90deg); } }
+@keyframes icon-hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -3px; } }
+
+/* Sticker buttons rise off their edge a touch before you press them, then
+   sink onto it. The press rule is repeated after the lift so it still wins. */
+@layer components {
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    :is(.btn-primary, .btn-secondary):hover:not(:disabled) { translate: -1px -1px; box-shadow: 4px 4px 0 var(--btn-edge); }
+    .btn-sm:is(.btn-primary, .btn-secondary):hover:not(:disabled) { box-shadow: 3px 3px 0 var(--btn-edge); }
+    .btn:active:not(:disabled) { translate: 2px 2px; box-shadow: 0 0 0 var(--btn-edge); }
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .btn-navy:hover:not(:disabled) { translate: -1px -1px; box-shadow: 4px 4px 0 var(--color-westlake-red); }
+  .btn-navy:active:not(:disabled) { translate: 2px 2px; box-shadow: 0 0 0 var(--color-westlake-red); }
+
+  /* Chap cards: pointing at one walks its trail, stop by stop. A shared
+     diamond turns as it hops and the class patch tips, as if tapped. */
+  .chap-card:hover .trail-stop > svg { animation: stop-hop .42s var(--ease-out) calc(var(--i, 0) * 90ms) both; }
+  .chap-card:hover .trail-stop > .trail-diamond { animation-name: stop-hop-spin; }
+  .trail-patch { transition: rotate .35s var(--ease-out), translate .35s var(--ease-out); }
+  .chap-card:hover .trail-patch { rotate: -6deg; translate: 0 -2px; }
+
+  /* Cards you can open: a varsity stripe runs along the foot. */
+  :is(.blk.lift, .blk.stripe-hover)::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 3px;
+    background: var(--color-westlake-red);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform .35s var(--ease-out);
+    pointer-events: none;
+  }
+  :is(.blk.lift, .blk.stripe-hover):hover::after { transform: scaleX(1); }
+
+  /* Avatar stacks fan out and lift in a wave, so you can see who is in it. */
+  .avatar-stack > * { transition: translate .25s var(--ease-out); transition-delay: calc(var(--i, 0) * 30ms); }
+  .avatar-stack > :nth-child(2) { --i: 1; }
+  .avatar-stack > :nth-child(3) { --i: 2; }
+  .avatar-stack > :nth-child(4) { --i: 3; }
+  .avatar-stack > :nth-child(5) { --i: 4; }
+  :is(.group, .lift):hover .avatar-stack > * { translate: calc(var(--i, 0) * 3px) -2px; }
+
+  /* The cast plaque catches the light once as the pointer arrives. The sheen
+     only travels on the way in; it resets out of sight on the way out. */
+  .plaque { position: relative; overflow: hidden; }
+  .plaque::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .55) 50%, transparent 65%);
+    transform: translateX(-110%);
+    pointer-events: none;
+  }
+  .plaque:hover::after { transform: translateX(110%); transition: transform .8s var(--ease-out); }
+
+  /* Icons move the way their meaning moves. */
+  :is(.lucide-send, .lucide-external-link, .lucide-plus, .lucide-x, .lucide-mail, .lucide-arrow-left, .lucide-refresh-cw, .lucide-search, .lucide-sparkles, .lucide-log-out, .lucide-download, .lucide-save, .lucide-copy, .lucide-star, .lucide-sun, .lucide-moon) {
+    transition: translate .2s var(--ease-out), rotate .25s var(--ease-out), scale .2s var(--ease-out);
+  }
+  .lucide-arrow-right.rotate-180 { transition: translate .18s var(--ease-out); }
+  :is(button, a):hover :is(.lucide-send, .lucide-external-link) { translate: 2px -2px; }
+  :is(button, a):hover :is(.lucide-plus, .lucide-x) { rotate: 90deg; }
+  :is(button, a):hover .lucide-mail { rotate: -8deg; }
+  :is(button, a):hover .lucide-arrow-left,
+  :is(button, a, .group):hover .lucide-arrow-right.rotate-180 { translate: -3px 0; }
+  :is(button, a):hover .lucide-refresh-cw { rotate: 180deg; }
+  :is(button, a):hover .lucide-search { rotate: -12deg; }
+  :is(button, a):hover .lucide-sparkles { rotate: 15deg; scale: 1.12; }
+  :is(button, a):hover .lucide-log-out { translate: 2px 0; }
+  :is(button, a):hover :is(.lucide-download, .lucide-save) { translate: 0 1.5px; }
+  :is(button, a):hover .lucide-copy { translate: -1px -1px; }
+  :is(button, a):hover .lucide-star { rotate: 72deg; }
+  :is(button, a):hover .lucide-map-pin { animation: icon-hop .4s var(--ease-out); }
+  /* Light and dark: the sun's rays turn, the moon rocks. */
+  .theme-toggle:hover .lucide-sun { rotate: 45deg; }
+  .theme-toggle:hover .lucide-moon { rotate: -14deg; }
+}
+
+/* ---- Design pass: page polish -------------------------------------------
+   The hero poster's far details, the two hawks and the Austin skyline, sit
+   in the open sky right of the headline. On narrower screens, where the
+   headline fills the sky, they are left out. The hawks are left out at every
+   size on the intro splash (its centred wordmark runs into them on wide
+   screens) and on Home, where the Westlake photo fills that sky. */
+.birds-clear .hawk, .birds-clear .skyline, .hawks-off .hawk { display: none; }
+@media (min-width: 1024px) {
+  .birds-clear .hawk, .birds-clear .skyline { display: inline; }
+  .birds-clear.hawks-off .hawk { display: none; }
+}
+/* Home's hero below 1024px: the words come first and the poster sits under
+   them, its sky running up behind the words, so the whole skyline shows and
+   its tallest tower tops out 20px under the buttons. The poster is
+   max(380px, 50vw) tall, which at these widths scales it to its height, and
+   the Waterline's cap sits 48.5% of the way down it. The faded sign photo
+   sits top right, behind the words, held back so the text stays calm. */
+@media (max-width: 1023.98px) {
+  .home-hero { --poster-h: max(380px, 50vw); padding-bottom: calc(var(--poster-h) * .515 + 20px); }
+  .home-hero .hero-poster { height: var(--poster-h); }
+  .hero-photo { position: absolute; top: 0; right: 0; width: min(78vw, 560px); height: auto; opacity: .55; pointer-events: none; user-select: none; }
+}
+
+/* `.wall` lays its blocks out as a flex column, which also overrode the
+   grid utilities on Find's results, so every card ran full width. A wall
+   that asks for a grid gets one. */
+.wall.grid { display: grid; }
+
+/* Group kind chips: outlined tags with the app's offset shadow; the chosen
+   one fills navy and sits down into its shadow, like a pressed button. */
+.group-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 40px; padding: 6px 8px 6px 14px;
+  border: 2px solid var(--color-hills-navy, #102047);
+  background: var(--surface, #FFFDF7); color: var(--color-hills-navy, #102047);
+  font-weight: 600; font-size: 15px; cursor: pointer;
+  box-shadow: 3px 3px 0 var(--color-hills-navy, #102047);
+  transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease;
+}
+.group-chip:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--color-hills-navy, #102047); }
+.group-chip:focus-visible { outline: 3px solid var(--color-westlake-red); outline-offset: 2px; }
+.group-chip[aria-pressed="true"] {
+  background: var(--color-hills-navy, #102047); color: #FFFDF7;
+  transform: translate(3px, 3px); box-shadow: 0 0 0 var(--color-hills-navy, #102047);
+}
+.group-chip-n {
+  min-width: 26px; padding: 1px 7px; font-size: 13px; text-align: center;
+  background: var(--sunken, #EFE6D2); color: inherit;
+}
+.group-chip[aria-pressed="true"] .group-chip-n { background: var(--color-westlake-red); color: #fff; }
+.dark .group-chip { border-color: #E9DFC8; color: #E9DFC8; box-shadow: 3px 3px 0 #E9DFC8; background: transparent; }
+.dark .group-chip[aria-pressed="true"] { background: #E9DFC8; color: #102047; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .group-chip { transition: none; } }

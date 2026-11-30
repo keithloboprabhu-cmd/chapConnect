@@ -68,8 +68,8 @@ Evaluate candidates based on:
 Output your decision strictly as a JSON object with this exact structure:
 {
   "mentorId": "the ID of the selected mentor",
-  "holisticAssessment": "A super concise, 1-2 sentence personalized explanation (under 30 words) summarizing precisely why this mentor is a perfect match for the student's unique combination of classes, clubs, and major trajectory.",
-  "personalizedSnippet": "A personalized 1-2 sentence statement (under 30 words) connecting the student's specific academic goals, favorite classes, or high school activities directly to the mentor's specific college, company, or current career role. (e.g. 'Since I plan to study Biomedical Engineering and saw your fascinating work in medical devices at Google, I\\'m super interested in hearing how you navigated that transition.')",
+  "holisticAssessment": "One or two plain sentences (under 30 words) saying what this student and this mentor have in common: colleges, majors, classes, clubs or career. No praise words such as perfect, amazing or inspiring.",
+  "personalizedSnippet": "A personalized 1-2 sentence statement (under 30 words) connecting the student's specific academic goals, favorite classes, or high school activities directly to the mentor's specific college, company, or current career role. Write it the way a high school student would, plainly and without praise words. (e.g. 'I want to study biomedical engineering, so I wanted to ask how you went from Stanford to working on medical devices at Google.')",
   "commonThreads": [
     "A bullet point explaining the primary match alignment (e.g., 'Target University: Aligned with your target school, Stanford University')",
     "A bullet point specifically highlighting the class/club intersection reasoning (e.g., 'Interdisciplinary Tech: Connected your CS Club and Calculus BC interests to your mentor\\'s software-driven bioengineering research')"
@@ -266,8 +266,8 @@ export async function findBestMatch(userProfile) {
 }
 
 function generateOutreachMessage(userProfile, mentor, commonThreads, personalizedSnippet) {
-  const mentorFirstName = mentor.name ? mentor.name.split(' ')[0] : 'Alumni';
-  const studentFirstName = userProfile.name ? userProfile.name.split(' ')[0] : 'a student';
+  const mentorFirstName = mentor.name ? mentor.name.split(' ')[0] : 'there';
+  const studentFirstName = userProfile.name ? userProfile.name.split(' ')[0] : 'a Chap';
   const studentFullName = userProfile.name || 'A fellow Chap';
   const gradYearVal = userProfile.gradYear || userProfile.grad_year || '';
 
@@ -278,44 +278,43 @@ function generateOutreachMessage(userProfile, mentor, commonThreads, personalize
   };
 
   const activities = parseArray(userProfile.activities || userProfile.high_school_activities);
-  const act1 = activities[0] || 'clubs';
-  const act2 = activities[1] || 'extracurriculars';
-
-  const sharedCollege = mentor.college || 'your university';
-  const major = parseArray(userProfile.targetMajors || userProfile.major)[0] || 'my intended major';
+  const sharedCollege = mentor.college || '';
+  const major = parseArray(userProfile.targetMajors || userProfile.major)[0] || '';
 
   const flowType = userProfile.flow_type || userProfile.flow || 'student';
   const isStudent = flowType === 'student';
-  const isAlumni = !isStudent;
-  const currentCollege = userProfile.college || 'my college';
+  const currentCollege = userProfile.college || '';
+  const classOf = gradYearVal ? ` (class of ${gradYearVal})` : '';
 
-  let introText = `My name is ${studentFirstName}, and I’m a student at Westlake (Class of ${gradYearVal}) involved in ${act1} and ${act2}.`;
-  
-  if (isAlumni) {
-    const isWorkingProfessional = flowType === 'post_schooling' || flowType === 'established' || userProfile.company;
-    if (isWorkingProfessional) {
-      const positionStr = userProfile.career || 'my field';
-      introText = `My name is ${studentFirstName}, and I’m a Westlake graduate (Class of ${gradYearVal}) currently working as a ${positionStr}.`;
-    } else {
-      introText = `My name is ${studentFirstName}, and I’m a Westlake graduate (Class of ${gradYearVal}) currently studying ${major} at ${currentCollege}.`;
+  // Who's writing, in one sentence. Only facts the profile has.
+  let introText = `I'm ${studentFirstName}, a Westlake student${classOf}`;
+  if (isStudent && activities.length) introText += ` in ${activities.slice(0, 2).join(' and ')}`;
+  if (!isStudent) {
+    const working = flowType === 'post_schooling' || flowType === 'established' || userProfile.company;
+    introText = `I'm ${studentFirstName}, a Westlake grad${classOf}`;
+    if (working && userProfile.career) introText += ` working as ${/^[aeiou]/i.test(userProfile.career) ? 'an' : 'a'} ${userProfile.career}`;
+    else if (!working && currentCollege) introText += ` at ${currentCollege}${major ? `, studying ${major}` : ''}`;
+  }
+  introText += '.';
+
+  // Why this person: the college or field they share, said plainly.
+  let defaultSnippet = 'I found you on ChapConnect and wanted to ask about your path.';
+  if (isStudent && sharedCollege) {
+    defaultSnippet = `${sharedCollege} is on my list${major ? `, and I'm thinking about studying ${major}` : ''}, so I wanted to ask about your time there.`;
+  } else if (!isStudent) {
+    const mentorField = mentor.career || mentor.role || mentor.industry || '';
+    if (currentCollege && sharedCollege && currentCollege.toLowerCase().trim() === sharedCollege.toLowerCase().trim()) {
+      defaultSnippet = `We both went to ${sharedCollege}, and I wanted to say hello.`;
+    } else if (mentorField) {
+      defaultSnippet = `I saw you work in ${mentorField} and wanted to ask how you got into it.`;
     }
   }
 
-  let defaultSnippet = `Since ${sharedCollege} is at the top of my list and I’m very interested in ${major}, I wanted to reach out.`;
-  let askText = `Would you be open to a quick, 15-minute virtual coffee chat sometime soon? I’m trying to learn as much as I can about the path ahead and would love to hear about your experiences and your transition from WHS.`;
-  
-  if (isAlumni) {
-    const mentorField = mentor.career || mentor.role || mentor.industry || 'your field';
-    if (userProfile.college && mentor.college && userProfile.college.toLowerCase().trim() === mentor.college.toLowerCase().trim()) {
-      defaultSnippet = `I noticed that we both share the ${sharedCollege} connection, and given your background in ${mentorField}, I wanted to reach out.`;
-    } else {
-      defaultSnippet = `I noticed your background in ${mentorField} and wanted to connect with a fellow Chap in the field.`;
-    }
-    
-    askText = `Would you be open to a quick, 15-minute virtual chat sometime soon? I’d love to hear about your career journey and connect.`;
-  }
+  const askText = isStudent
+    ? 'Would you have 15 minutes for a call, or a few lines over email? I\'d like to hear how you got from Westlake to where you are now.'
+    : 'Would you have 15 minutes for a call sometime in the next couple of weeks?';
 
   const snippetToUse = personalizedSnippet || defaultSnippet;
 
-  return `Hi ${mentorFirstName},\n\nI hope your week is going well! ${introText}\n\n${snippetToUse}\n\n${askText}\n\nBest,\n\n${studentFullName}`;
+  return `Hi ${mentorFirstName},\n\n${introText} ${snippetToUse}\n\n${askText}\n\nThanks,\n${studentFullName}`;
 }

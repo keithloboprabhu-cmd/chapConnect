@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, Briefcase, Check, FolderHeart, GraduationCap, Link2, Mail, MapPin, UserPen } from 'lucide-react';
-import ChapAvatar from './ChapAvatar';
-import ClassBadge from './ClassBadge';
+import { fadeUp, staggerDelay } from '../lib/motion';
+import { ArrowRight, Check, FolderHeart, Link2, Mail, UserPen } from 'lucide-react';
+import ChapTrailHeader from './hills/ChapTrailHeader';
+import { Diamond } from './hills';
+import { trailVerdict } from './hills/trail';
 
-// The Home tab's main column: alumni whose path looks like yours, so the
+// The Home tab's main column: alumni most like you, so the
 // network reads as alum-to-alum as much as student-to-alum. Fed by the same
 // findAlumniMatches results the Directory tab shows.
-const cleanThread = (t) => String(t || '').replace(/\s*\(\d+% weight\)/g, '');
 
 // The grid always shows at least two rows (6 cells at three columns). Real
 // matches come first; open cells take action tiles, and the last tile spans
@@ -16,7 +17,7 @@ const MIN_CELLS = 6;
 const XL_SPAN = { 1: '', 2: 'xl:col-span-2', 3: 'xl:col-span-3' };
 const SM_SPAN = { 1: '', 2: 'sm:col-span-2' };
 
-export default function SimilarChaps({ matches = [], onMessage, onSeeAll, onEditProfile, limit = 6 }) {
+export default function SimilarChaps({ matches = [], onMessage, onView, onSeeAll, onEditProfile, limit = 6, title = 'Alumni like you', intro = 'Each card shows high school, college and job. A red diamond marks something you have in common.' }) {
   const reduce = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const shown = matches.slice(0, limit);
@@ -43,81 +44,52 @@ export default function SimilarChaps({ matches = [], onMessage, onSeeAll, onEdit
 
   return (
     <section aria-labelledby="similar-chaps-title">
-      <div className="flex items-end justify-between gap-4 mb-4">
+      <div className="flex flex-wrap items-end justify-between gap-4 px-1 pb-3.5">
         <div>
-          <h2 id="similar-chaps-title" className="font-heading text-2xl font-semibold tracking-tight text-ink">
-            Chaps like you
+          <h2 id="similar-chaps-title" className="font-heading text-[30px] leading-tight text-ink">
+            {title}
           </h2>
-          <p className="mt-1 text-sm text-ink-muted">Alumni who share your college, major, field or city.</p>
+          <p className="mt-1 text-ink-muted"><Diamond className="mr-1.5 -mt-0.5 align-middle" />{intro}</p>
         </div>
         {matches.length > 0 && (
           <button
             type="button"
             onClick={onSeeAll}
-            className="shrink-0 flex items-center gap-1.5 text-sm font-medium text-action-text hover:underline cursor-pointer"
+            className="shrink-0 flex items-center gap-1.5 min-h-11 font-bold text-ink underline underline-offset-4 cursor-pointer"
           >
-            <span>Browse the directory</span>
+            <span>See all {matches.length} in Find</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         )}
       </div>
 
       {(
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((m, idx) => {
             const c = m.candidate;
-            const role = [c.primaryCareer, c.company].filter(Boolean).join(' @ ');
-            const school = [c.primarySchool, c.primaryMajor && `(${c.primaryMajor})`].filter(Boolean).join(' ');
+            const verdict = trailVerdict(m.threads || []);
             return (
               <motion.li
                 key={c.id || idx}
-                initial={reduce ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: idx * 0.04, duration: 0.25 }}
-                className="flex flex-col bg-surface border border-rule p-4 panel lift"
+                variants={fadeUp}
+                custom={staggerDelay(idx % 3)}
+                initial={reduce ? false : 'hidden'}
+                whileInView="show"
+                viewport={{ once: true, amount: 0.2 }}
+                className="chap-card blk cut flex flex-col overflow-hidden pb-5"
               >
-                <div className="flex items-center gap-3">
-                  <ChapAvatar avatar={c.avatar} seed={c.id || c.name} size={44} className="border border-rule" />
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 font-semibold text-ink leading-tight">
-                      <span className="truncate">{c.name}</span>
-                      <ClassBadge year={c.gradYear} />
+                <ChapTrailHeader candidate={c} threads={m.threads || []} onOpen={onView ? () => onView(m) : undefined} />
+                <div className="px-5 mt-3 flex flex-1 flex-col gap-3">
+                  {verdict && (
+                    <p className="cross-note m-0 flex items-start gap-2.5 px-3 py-2.5 text-[15px] text-ink">
+                      <Diamond className="mt-1.5" />
+                      <span className="min-w-0">{verdict}</span>
                     </p>
-                  </div>
-                </div>
-
-                <dl className="mt-3 flex-1 space-y-1 text-sm text-ink-muted">
-                  {role && (
-                    <div className="flex items-center gap-2 min-w-0">
-                      <dt className="sr-only">Role</dt>
-                      <Briefcase className="w-4 h-4 text-ink-faint shrink-0" strokeWidth={1.75} />
-                      <dd className="truncate">{role}</dd>
-                    </div>
                   )}
-                  {school && (
-                    <div className="flex items-center gap-2 min-w-0">
-                      <dt className="sr-only">School</dt>
-                      <GraduationCap className="w-4 h-4 text-ink-faint shrink-0" strokeWidth={1.75} />
-                      <dd className="truncate">{school}</dd>
-                    </div>
-                  )}
-                  {c.location && (
-                    <div className="flex items-center gap-2 min-w-0">
-                      <dt className="sr-only">Location</dt>
-                      <MapPin className="w-4 h-4 text-ink-faint shrink-0" strokeWidth={1.75} />
-                      <dd className="truncate">{c.location}</dd>
-                    </div>
-                  )}
-                </dl>
-
-                <div className="mt-4 pt-3 flex items-center justify-between gap-3 border-t border-rule">
-                  {m.threads?.[0] ? (
-                    <p className="min-w-0 text-xs text-ink-muted line-clamp-2">{cleanThread(m.threads[0])}</p>
-                  ) : <span />}
                   <button
                     type="button"
                     onClick={() => onMessage(m)}
-                    className="btn btn-secondary btn-sm shrink-0"
+                    className="btn btn-secondary mt-auto self-start"
                   >
                     <Mail className="w-4 h-4" strokeWidth={1.75} />
                     <span>Message {c.name.split(' ')[0]}</span>
@@ -129,9 +101,14 @@ export default function SimilarChaps({ matches = [], onMessage, onSeeAll, onEdit
           {tiles.map((t, i) => {
             const last = i === tiles.length - 1;
             return (
-              <li
+              <motion.li
                 key={t.key}
-                className={`flex flex-col border border-dashed border-rule-strong p-5 panel ${last ? `${XL_SPAN[1 + xlRem]} ${SM_SPAN[1 + smRem]}` : ''}`}
+                variants={fadeUp}
+                custom={staggerDelay((shown.length + i) % 3)}
+                initial={reduce ? false : 'hidden'}
+                whileInView="show"
+                viewport={{ once: true, amount: 0.2 }}
+                className={`blk flex flex-col p-5 ${last ? `${XL_SPAN[1 + xlRem]} ${SM_SPAN[1 + smRem]}` : ''}`}
               >
                 <t.Icon className="w-5 h-5 text-heritage" strokeWidth={1.75} aria-hidden="true" />
                 <p className="mt-3 font-semibold text-ink">{t.title}</p>
@@ -144,7 +121,7 @@ export default function SimilarChaps({ matches = [], onMessage, onSeeAll, onEdit
                 >
                   {t.cta}
                 </button>
-              </li>
+              </motion.li>
             );
           })}
         </ul>

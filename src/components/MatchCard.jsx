@@ -1,11 +1,76 @@
 import React from 'react';
-import { Briefcase, GraduationCap, MapPin } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Briefcase, ExternalLink, GraduationCap, Lock, MapPin } from 'lucide-react';
 import ChapAvatar from './ChapAvatar';
+
+// The matcher explains itself in its own terms ("Field alignment: ... (24% of
+// the match)"). Here its lines become plain sentences, and the caveats about
+// how much of a profile it could read are kept apart from the reasons. The
+// matcher already lists the strongest reason first, so the order still shows
+// strength without the percentages. A line it doesn't recognise (the AI
+// pass writes its own) is shown as it is.
+const PLAIN = {
+  'Computer Science': 'computer science',
+  Engineering: 'engineering',
+  'Math / Physical Sciences': 'math and the physical sciences',
+  'Biological Sciences': 'biology',
+  'Health / Pre-Med': 'medicine',
+  'Finance / Business': 'business and finance',
+  'Economics / Policy': 'economics and policy',
+  'Pre-Law / Government': 'law and government',
+  'Humanities / Communications': 'the humanities',
+  'Arts / Design': 'art and design',
+  'Quant / Tech': 'numbers and technology',
+  'Civic / Leadership': 'leadership and public service',
+  'Life Science / Medicine': 'science and medicine',
+  'Creative Arts': 'the arts',
+  'Corporate / Finance': 'business',
+  'Apex Athletic': 'competitive sport',
+  'STEM Advanced': 'advanced STEM',
+  'Humanities / Writing': 'humanities and writing',
+  'Business / Economics': 'business and economics',
+  'Creative / Fine Arts': 'the fine arts',
+  'Texas Powerhouse': 'a big Texas university',
+  'Elite Private / Ivy': 'a selective private university',
+  'Out-of-State Public': 'an out-of-state public university',
+  'In-State Regional': 'a Texas regional university',
+};
+const plain = (names) => {
+  const parts = names.split(' and ').map((n) => PLAIN[n.trim()] || n.trim());
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
+};
+const EARLY = 'This is an early match. Your profile is missing some of what the matcher reads, so add your clubs, favourite classes and target colleges for a closer one.';
+const RULES = [
+  [/^Field alignment: .+? both sit in (.+?) \(\d+% of the match\)\.$/, (m) => `Same field as you: ${plain(m[1])}.`],
+  [/^Shared archetype: (.+?) — the same behavioural profile/, (m, f) => `Your clubs and ${f}'s career lean the same way, toward ${plain(m[1])}.`],
+  [/^Same college: they actually attended (.+?), one of your targets/, (m, f) => `${f} went to ${/^University\b/.test(m[1]) ? 'the ' : ''}${m[1]}, one of the colleges on your list.`],
+  [/^College tier: your targets and their path both land in (.+?) \(\d+%\)\.$/, (m, f) => `${f} went to ${plain(m[1])}, like the ones on your list.`],
+  [/^Class zone: a shared (.+?) academic lean/, (m) => `You lean toward the same kind of classes: ${plain(m[1])}.`],
+  [/^Nearest available profile: .+? (?:works in|came out of) (.+?), the closest fit/, (m, f) => `No close overlap yet. ${f} (${m[1]}) is the nearest fit to what you've shared so far.`],
+  [/^Provisional match: your profile covers/, () => EARLY, 'edit'],
+  [/^Provisional match: this alum's record/, (m, f) => `${f}'s profile is short, so this match rests on limited information.`, 'note'],
+  [/^Assessed on \d+% of the matching model/, () => 'Matched on part of your profiles. More detail on either side would sharpen it.', 'edit'],
+  [/^Nearest available profile: nothing you have declared/, () => "Nothing you've added overlaps another Chap's profile yet. Add your intended majors and favourite classes for a closer match.", 'edit'],
+];
+function readThreads(threads, first) {
+  const reasons = [];
+  const notes = [];
+  let edit = false;
+  for (const line of threads || []) {
+    const rule = RULES.find(([re]) => re.test(line));
+    if (!rule) { reasons.push(line); continue; }
+    const text = rule[1](line.match(rule[0]), first);
+    if (rule[2]) { notes.push(text); edit = edit || rule[2] === 'edit'; } else reasons.push(text);
+  }
+  return { reasons, notes, edit };
+}
 
 export default function MatchCard({ matchData }) {
   if (!matchData || !matchData.mentor) return null;
   const { mentor, commonThreads, isAIPowered, holisticAssessment } = matchData;
   const gradYear = mentor.grad_year || mentor.gradYear;
+  const first = (mentor.name || '').split(' ')[0] || 'This Chap';
+  const { reasons, notes, edit } = readThreads(commonThreads, first);
 
   const rows = [
     {
@@ -28,7 +93,7 @@ export default function MatchCard({ matchData }) {
       <header className="flex items-start gap-5 border-b border-rule p-6">
         <ChapAvatar avatar={mentor.chapAvatar} seed={mentor.id || mentor.name} size={64} />
         <div className="min-w-0">
-          <p className="text-sm text-ink-faint">The mentor</p>
+          <p className="text-sm text-ink-faint">Your match</p>
           <h2 className="font-heading text-2xl font-semibold text-ink leading-tight tracking-tight">
             {mentor.name}
           </h2>
@@ -67,25 +132,36 @@ export default function MatchCard({ matchData }) {
           </p>
         )}
 
-        <ul className="mt-4 space-y-0">
-          {commonThreads?.map((thread, i) => (
-            <li
-              key={i}
-              className="border-t border-rule py-3 text-ink leading-snug first:border-t-0 first:pt-0"
-            >
-              {thread}
-            </li>
-          ))}
-        </ul>
+        {reasons.length > 0 && (
+          <ul className="mt-4 space-y-0">
+            {reasons.map((reason, i) => (
+              <li
+                key={i}
+                className="border-t border-rule py-3 text-ink leading-snug first:border-t-0 first:pt-0"
+              >
+                {reason}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {notes.length > 0 && (
+          <div className="mt-4 bg-sunken px-4 py-3 text-sm leading-relaxed text-ink-muted panel">
+            {notes.map((note) => <p key={note}>{note}</p>)}
+            {edit && (
+              <Link to="/dashboard?tab=profile" className="mt-1 inline-block font-medium text-action-text underline underline-offset-2 hover:text-action-hover">
+                Edit your profile
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="border-t border-rule p-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2 text-xs text-ink-faint font-mono">
-          <svg className="w-3.5 h-3.5 text-action-text shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-          </svg>
-          <span>Email obscured for privacy until reply</span>
-        </div>
+        <p className="flex items-center gap-2 text-sm text-ink-muted">
+          <Lock className="w-4 h-4 shrink-0 text-ink-faint" aria-hidden="true" />
+          Email stays hidden until {first} replies.
+        </p>
 
         <a
           href={`https://www.linkedin.com/search/results/all/?keywords=${encodeURIComponent(
@@ -95,10 +171,9 @@ export default function MatchCard({ matchData }) {
           rel="noreferrer"
           className="inline-flex items-center gap-2 text-sm font-medium text-ink border-b border-rule-strong hover:border-ink pb-0.5 transition-colors cursor-pointer"
         >
-          <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.779-1.75-1.75s.784-1.75 1.75-1.75 1.75.779 1.75 1.75-.784 1.75-1.75 1.75zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z" />
-          </svg>
           Find on LinkedIn
+          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+          <span className="sr-only">(opens in a new tab)</span>
         </a>
       </div>
     </article>

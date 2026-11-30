@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { ClipboardPaste, Plus, X } from 'lucide-react';
 import { parseExperience } from '../utils/jobs';
 
-// Earlier jobs, as a short repeatable list, with a box to paste a LinkedIn
+// Earlier jobs, as a short repeatable list, with a box to paste a LinkedIn or resume
 // Experience section and have it filled in.
 export default function JobsEditor({ jobs = [], onChange, title = 'Earlier jobs' }) {
   const [pasting, setPasting] = useState(false);
@@ -15,7 +15,7 @@ export default function JobsEditor({ jobs = [], onChange, title = 'Earlier jobs'
 
   const importPasted = () => {
     const found = parseExperience(pasted);
-    if (found.length === 0) { setNote("Couldn't find any jobs in that. Try lines like “Analyst at Dell, 2019–2021”."); return; }
+    if (found.length === 0) { setNote("Couldn't find any jobs in that. Each job needs its dates, like “June 2022 – Present”, or add them by hand below."); return; }
     onChange([...jobs.filter(j => j.role || j.company), ...found.map(j => ({ ...j, current: false }))]);
     setNote(`Added ${found.length} ${found.length === 1 ? 'job' : 'jobs'}. Check them below.`);
     setPasted('');
@@ -28,13 +28,13 @@ export default function JobsEditor({ jobs = [], onChange, title = 'Earlier jobs'
         <p className="label mb-0">{title} <span className="font-normal text-ink-faint">(optional)</span></p>
         <button type="button" onClick={() => setPasting(p => !p)} className="btn btn-ghost btn-sm">
           <ClipboardPaste className="w-4 h-4" strokeWidth={1.75} />
-          <span>Paste from LinkedIn</span>
+          <span>Paste from LinkedIn or Resume</span>
         </button>
       </div>
 
       {pasting && (
         <div className="space-y-2 border border-rule bg-sunken p-3 panel">
-          <label htmlFor="li-paste" className="text-sm text-ink-muted">Copy your Experience section from LinkedIn and paste it here.</label>
+          <label htmlFor="li-paste" className="text-sm text-ink-muted">Paste your LinkedIn Experience section or your whole resume. We'll pick out each job's title, company and years.</label>
           <textarea id="li-paste" rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} className="input bg-surface" placeholder={'Software Engineer\nGoogle · Full-time\n2021 - Present'} />
           <button type="button" onClick={importPasted} disabled={!pasted.trim()} className="btn btn-secondary btn-sm">Add these jobs</button>
         </div>

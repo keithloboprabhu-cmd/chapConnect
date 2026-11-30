@@ -6,8 +6,56 @@ import { supabase } from '../utils/supabaseClient';
 import MatchCard from '../components/MatchCard';
 import OutreachMessage from '../components/OutreachMessage';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { ease, transition as tr } from '../lib/motion';
 import { ArrowLeft } from 'lucide-react';
 import ThemeControls from '../components/ui/ThemeControls';
+import { PosterArt, JacketStripe, HillsFooter } from '../components/hills';
+import { BridgeMark } from '../components/hills/motifs';
+import ChapAvatar from '../components/ChapAvatar';
+import TrailLoader from '../components/motion/TrailLoader';
+import DiamondBurst from '../components/motion/DiamondBurst';
+
+// What the wait is doing, one line per step. The trail loader puts a blaze on
+// the hill for each.
+const LOADING_STEPS = [
+  "Looking through Westlake alumni…",
+  "Comparing colleges, majors and careers…",
+  "Picking the Chap whose path fits yours…",
+  "Writing a first message you can edit…"
+];
+
+// You and your match on either bank with the bridge between them: the one
+// illustration on Match (the Pennybacker's arch, drawn plain), and the only
+// place both Chaps appear together. Your Chap is drawn from the same seed the
+// dashboard uses, so it is the same bird.
+function MatchBridge({ profile, mentor, seed }) {
+  let avatar = '';
+  const raw = String(profile?.postGradProgram || '');
+  if (raw.trim().startsWith('{')) {
+    try { avatar = JSON.parse(raw).avatar || ''; } catch { /* no saved Chap */ }
+  }
+  const first = (mentor.name || '').split(' ')[0] || 'Your match';
+  const theirYear = mentor.grad_year || mentor.gradYear;
+  return (
+    <figure className="w-full max-w-[22rem]">
+      <div className="flex items-center">
+        <ChapAvatar avatar={avatar} seed={seed} size={56} title="Your Chap" className="ring-2 ring-[#F4EEE1]" />
+        <BridgeMark deck="#F4EEE1" hangers="#B9C3D6" className="-mx-1 h-auto min-w-0 flex-1" />
+        <ChapAvatar avatar={mentor.chapAvatar} seed={mentor.id || mentor.name} size={56} title={`${first}'s Chap`} className="ring-2 ring-[#F4EEE1]" />
+      </div>
+      <figcaption className="mt-3 flex justify-between gap-4 text-sm text-on-navy-muted">
+        <span>
+          <span className="block font-semibold text-on-navy">You</span>
+          {profile?.gradYear ? `Class of ${profile.gradYear}` : 'Westlake'}
+        </span>
+        <span className="text-right">
+          <span className="block font-semibold text-on-navy">{first}</span>
+          {theirYear ? `Class of ${theirYear}` : 'Westlake'}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
 
 export default function MatchPage({ session }) {
   const reduce = useReducedMotion();
@@ -19,19 +67,14 @@ export default function MatchPage({ session }) {
   const [errorMessage, setErrorMessage] = useState('');
   const [rateLimitData, setRateLimitData] = useState(null);
   
-  const [loadingStep, setLoadingStep] = useState("Analyzing Westlake Alumni Database...");
+  const [loadingStep, setLoadingStep] = useState(LOADING_STEPS[0]);
   
   // Guard against React Strict Mode double-running useEffect in development
   const didRun = useRef(false);
 
   useEffect(() => {
     if (!isLoading) return;
-    const steps = [
-      "Analyzing Westlake Alumni Database...",
-      "Consulting Gemini AI Matcher...",
-      "Synthesizing career & major interests...",
-      "Drafting highly customized outreach message..."
-    ];
+    const steps = LOADING_STEPS;
     let currentStep = 0;
     const interval = setInterval(() => {
       currentStep++;
@@ -142,12 +185,12 @@ export default function MatchPage({ session }) {
         } else {
           console.error("MatchPage: match engine returned a null result or missing mentor");
           setError(true);
-          setErrorMessage("No matching alumni profiles could be found in the system right now.");
+          setErrorMessage("We couldn't find a Chap on a path like yours yet. Try again later, or browse everyone in Find.");
         }
       } catch (err) {
         console.error("MatchPage: uncaught exception during matchmaking:", err);
         setError(true);
-        setErrorMessage(err.message || "An unexpected error occurred while looking for your match.");
+        setErrorMessage("We couldn't find a match this time. Check your connection and try again.");
       } finally {
         setIsLoading(false);
       }
@@ -165,24 +208,17 @@ export default function MatchPage({ session }) {
     return (
       <div className="min-h-[100dvh] bg-canvas flex flex-col items-center justify-center px-6">
         <div className="w-full max-w-md">
-          <div className="flex items-center gap-4">
-            <motion.span
-              animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
-              className="w-5 h-5 flex-shrink-0 rounded-full border-2 border-rule border-t-action"
-              aria-hidden="true"
-            />
-            <h2 className="font-heading text-3xl font-semibold text-ink tracking-tight">
-              Finding your match
-            </h2>
-          </div>
+          <h1 className="font-heading text-3xl font-semibold text-ink tracking-tight">
+            Finding your match
+          </h1>
+          <TrailLoader step={Math.max(0, LOADING_STEPS.indexOf(loadingStep))} total={LOADING_STEPS.length} className="mt-6" />
           <AnimatePresence mode="wait">
             <motion.p
               key={loadingStep}
               initial={reduce ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.25 }}
+              transition={tr.base}
               className="mt-4 border-l-2 border-rule-strong pl-4 text-ink-muted"
               role="status"
             >
@@ -200,13 +236,12 @@ export default function MatchPage({ session }) {
       <div className="min-h-[100dvh] bg-canvas flex flex-col items-center justify-center px-6 py-14">
         <div className="w-full max-w-md">
           <p className="text-sm text-ink-faint">Matchmaking paused</p>
-          <h2 className="mt-2 font-heading text-title font-semibold text-ink tracking-tight">
-            You have used both matches
-          </h2>
+          <h1 className="mt-2 font-heading text-title font-semibold text-ink tracking-tight">
+            You've used both matches for now
+          </h1>
           <span className="mt-6 block h-0.5 w-20 bg-action" aria-hidden="true" />
           <p className="mt-6 text-ink-muted leading-relaxed">
-            To keep connections meaningful, ChapConnect allows two matches every two
-            weeks.
+            You get two new matches every two weeks.
           </p>
 
           {rateLimitData.nextAvailableDate && (
@@ -237,37 +272,48 @@ export default function MatchPage({ session }) {
     return (
       <div className="min-h-[100dvh] bg-canvas flex flex-col items-center justify-center px-6 py-14">
         <div className="w-full max-w-md">
-          <p className="text-sm text-ink-faint">No result</p>
-          <h2 className="mt-2 font-heading text-title font-semibold text-ink tracking-tight">
-            No match right now
-          </h2>
-          <span className="mt-6 block h-0.5 w-20 bg-action" aria-hidden="true" />
-          <p className="mt-6 text-ink-muted leading-relaxed">
-            {errorMessage || "We couldn't find an alumni match for you this time. Trying again usually works."}
-          </p>
+          {/* Same back path as the match itself, in the same place. */}
           <Link
             to={session ? '/dashboard' : '/'}
-            className="btn btn-primary btn-lg mt-10"
+            className="mb-8 inline-flex min-h-11 items-center text-sm font-medium text-ink-muted hover:text-ink transition-colors"
           >
-            Return to dashboard
+            <ArrowLeft className="w-4 h-4 mr-2" aria-hidden="true" /> Back to dashboard
           </Link>
+          <h1 className="font-heading text-title font-semibold text-ink tracking-tight">
+            No match right now
+          </h1>
+          <span className="mt-6 block h-0.5 w-20 bg-action" aria-hidden="true" />
+          <p className="mt-6 text-ink-muted leading-relaxed">
+            {errorMessage || "We couldn't find a match this time. Check your connection and try again."}
+          </p>
+          {/* The message can point to Find, so Find gets a button of its own. */}
+          <div className="mt-10 flex flex-wrap gap-3">
+            <button type="button" onClick={() => window.location.reload()} className="btn btn-primary btn-lg">
+              Try again
+            </button>
+            {session && (
+              <Link to="/dashboard?tab=matches" className="btn btn-secondary btn-lg">
+                Browse Find
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] bg-canvas">
+    <div className="min-h-[100dvh] bg-canvas flex flex-col">
       {/* The peak: a full-bleed navy field announcing the result, with the
           display type at real size. Everything below it is quiet by design. */}
-      <div className="navy-field px-4 sm:px-6 lg:px-8 pt-8 pb-16">
+      <div className="navy-field px-4 sm:px-6 lg:px-8 pt-8 pb-14">
         <div className="mx-auto w-full max-w-5xl">
           <div className="flex items-center justify-between gap-4">
             <Link
               to={session ? '/dashboard' : '/'}
-              className="inline-flex items-center text-sm text-on-navy-muted hover:text-on-navy transition-colors"
+              className="inline-flex min-h-11 items-center text-sm text-on-navy-muted hover:text-on-navy transition-colors"
             >
-              <ArrowLeft className="w-4 h-4 mr-2" /> Back to dashboard
+              <ArrowLeft className="w-4 h-4 mr-2" aria-hidden="true" /> Back to dashboard
             </Link>
             <ThemeControls />
           </div>
@@ -275,68 +321,65 @@ export default function MatchPage({ session }) {
           <motion.div
             initial={reduce ? false : { opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-12"
+            transition={{ duration: 0.45, ease: ease.out }}
+            className="mt-12 grid gap-12 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-end lg:gap-16"
           >
-            <p className="text-sm text-on-navy-muted">
-              {matchData?.isAIPowered ? 'Matched on your profile' : 'Matched from the directory'}
-            </p>
-            <h1 className="mt-3 font-heading text-5xl sm:text-6xl lg:text-display font-semibold text-on-navy">
-              Your match
-            </h1>
-            <span className="rule-draw mt-8 block h-0.5 w-28 bg-accent-navy" aria-hidden="true" />
-            <p className="mt-8 max-w-xl text-lg leading-relaxed text-on-navy-muted">
-              One Chap who has already stood where you are standing. Reach out. the
-              message on the right is yours to send.
-            </p>
+            <div>
+              <p className="text-sm text-on-navy-muted">
+                {matchData?.isAIPowered ? 'Matched on your profile' : 'Matched from the directory'}
+              </p>
+              <h1 className="mt-3 font-heading text-5xl sm:text-6xl lg:text-display font-semibold text-on-navy">
+                <span className="relative inline-block">
+                  Your match
+                  <DiamondBurst delay={0.35} rx={190} ry={72} />
+                </span>
+              </h1>
+              <span className="rule-draw mt-8 block h-0.5 w-28 bg-accent-navy" aria-hidden="true" />
+              <p className="mt-8 max-w-xl text-lg leading-relaxed text-on-navy-muted">
+                A Chap whose path runs close to yours. The first message is drafted
+                below for you to edit and send.
+              </p>
 
-            {matchData?.fallbackToAlgo && (
-              <div className="mt-8 border-l-2 border-heritage pl-4">
-                <p className="text-sm text-on-navy">Fallback match</p>
-                <p className="text-sm text-on-navy-muted">
-                  Matched by the directory algorithm rather than the AI pass.
-                </p>
-                {import.meta.env.DEV && matchData?.fallbackError && (
-                  <p className="mt-1.5 text-xs text-on-navy-muted">
-                    Dev diagnostic: {matchData.fallbackError}
+              {matchData?.fallbackToAlgo && (
+                <div className="mt-8 border-l-2 border-heritage pl-4">
+                  <p className="text-sm text-on-navy">The AI matcher didn't answer</p>
+                  <p className="text-sm text-on-navy-muted">
+                    This match comes from the directory's own ranking instead.
                   </p>
-                )}
-              </div>
-            )}
+                  {import.meta.env.DEV && matchData?.fallbackError && (
+                    <p className="mt-1.5 text-xs text-on-navy-muted">
+                      Dev diagnostic: {matchData.fallbackError}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+            <MatchBridge profile={location.state.profile} mentor={matchData.mentor} seed={session?.user?.id || location.state.profile?.name} />
           </motion.div>
         </div>
-
-        {/* Photographic band. */}
-        <div className="duotone mt-14 h-48 w-full sm:h-64 lg:h-80">
-          <img
-            src="/WHSfield.jpg"
-            alt=""
-            aria-hidden="true"
-            width={1200}
-            height={630}
-            loading="lazy"
-          />
-        </div>
       </div>
+      <PosterArt name="wide" className="w-full h-[150px] sm:h-[220px] bg-[#F6E9CC]" />
+      <JacketStripe />
 
       <div className="px-4 sm:px-6 lg:px-8 pb-16">
-        <div className="mx-auto w-full max-w-5xl pt-14 grid gap-8 md:grid-cols-2 items-start">
+        <div className="mx-auto w-full max-w-5xl pt-14 grid grid-cols-1 gap-8 md:grid-cols-2 items-start">
           <motion.div
             initial={reduce ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}
+            transition={{ duration: 0.4, ease: ease.out, delay: 0.15 }}
           >
             <MatchCard matchData={matchData} />
           </motion.div>
           <motion.div
             initial={reduce ? false : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1], delay: 0.25 }}
+            transition={{ duration: 0.4, ease: ease.out, delay: 0.25 }}
           >
             <OutreachMessage matchData={matchData} userProfile={location.state.profile} session={session} />
           </motion.div>
         </div>
       </div>
+      <HillsFooter inner="max-w-5xl box-content px-4 sm:px-6 lg:px-8" />
     </div>
   );
 }

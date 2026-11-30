@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import Dialog from './ui/Dialog';
 import { X, DollarSign, Plus, Trash2, Tag as TagIcon, StickyNote, Mail } from 'lucide-react';
 import { donationsFor, totalRaised, getNotes, addNote, deleteNote, getTags, setTags, deleteDonation, money } from '../utils/crmStore';
 import SendMessageModal from './SendMessageModal';
@@ -11,11 +11,31 @@ const FIELDS = [
   ['Preferred Contact', 'contact'], ['Newsletter', 'newsletter'], ['Student Contact', 'studentContact'], ['Joined', 'joined'],
 ];
 
-export default function ContactDrawer({ contact, onClose, onAddDonation, refreshKey, onChanged, onDelete }) {
+// Contact detail drawer. Keep it mounted and drive it with `contact`: it
+// slides out after the contact is cleared, drawing the last one meanwhile.
+export default function ContactDrawer({ contact, onClose, ...rest }) {
+  const [shown, setShown] = useState(contact || null);
+  if (contact && contact !== shown) setShown(contact);
+  const c = contact || shown;
+  return (
+    <Dialog
+      open={Boolean(contact)}
+      onClose={onClose}
+      variant="drawer"
+      z={150}
+      label={c ? `${c.name}, contact record` : 'Contact record'}
+      overlayClassName="bg-navy-950/60"
+      className="w-full max-w-md h-full overflow-y-auto bg-surface border-l border-rule p-6 panel"
+    >
+      {c && <ContactDetail contact={c} onClose={onClose} {...rest} />}
+    </Dialog>
+  );
+}
+
+function ContactDetail({ contact, onClose, onAddDonation, refreshKey, onChanged, onDelete }) {
   const [noteText, setNoteText] = useState('');
   const [tagText, setTagText] = useState('');
   const [showMessageModal, setShowMessageModal] = useState(false);
-  if (!contact) return null;
 
   const donations = donationsFor(contact.id);
   const total = totalRaised(donations);
@@ -41,14 +61,7 @@ export default function ContactDrawer({ contact, onClose, onAddDonation, refresh
   const removeDonation = (id) => { deleteDonation(id); onChanged && onChanged(); };
 
   return (
-    <motion.div className="fixed inset-0 z-[150] flex justify-end bg-navy-950/60"
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-      <motion.aside
-        onClick={(e) => e.stopPropagation()}
-        initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        className="w-full max-w-md h-full overflow-y-auto bg-surface border-l border-rule p-6 panel"
-      >
+    <>
         <div className="flex items-start justify-between mb-4">
           <div>
             <h3 className="text-2xl font-semibold text-ink">{contact.name}</h3>
@@ -91,7 +104,7 @@ export default function ContactDrawer({ contact, onClose, onAddDonation, refresh
 
         {/* Tags */}
         <div className="mb-6">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-faint mb-2 tracking-wide"><TagIcon className="w-3.5 h-3.5" /> TAGS</div>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-faint mb-2 tracking-wide"><TagIcon className="w-3.5 h-3.5" /> Tags</div>
           <div className="flex flex-wrap gap-2 mb-2">
             {tags.length === 0 && <span className="text-sm text-ink-faint">No tags yet</span>}
             {tags.map(t => (
@@ -110,9 +123,9 @@ export default function ContactDrawer({ contact, onClose, onAddDonation, refresh
 
         {/* Donation history */}
         <div className="mb-6">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-faint mb-2 tracking-wide"><DollarSign className="w-3.5 h-3.5" /> DONATION HISTORY</div>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-faint mb-2 tracking-wide"><DollarSign className="w-3.5 h-3.5" /> Donations</div>
           {donations.length === 0 ? (
-            <p className="text-sm text-ink-faint">No donations recorded.</p>
+            <p className="text-sm text-ink-faint">No donations yet.</p>
           ) : (
             <div className="space-y-2">
               {donations.map(d => (
@@ -131,7 +144,7 @@ export default function ContactDrawer({ contact, onClose, onAddDonation, refresh
 
         {/* Notes */}
         <div>
-          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-faint mb-2 tracking-wide"><StickyNote className="w-3.5 h-3.5" /> NOTES</div>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-ink-faint mb-2 tracking-wide"><StickyNote className="w-3.5 h-3.5" /> Notes</div>
           <form onSubmit={submitNote} className="flex gap-2 mb-3">
             <input value={noteText} onChange={(e) => setNoteText(e.target.value)} placeholder="Log an interaction..."
               className="flex-1 px-3 py-2 text-sm border border-rule bg-sunken font-medium focus:outline-none focus:border-action rounded-slight" />
@@ -170,7 +183,6 @@ export default function ContactDrawer({ contact, onClose, onAddDonation, refresh
           defaultSubject={`ChapConnect — Note regarding your Westlake alumni record`}
           defaultBody={`Hi ${contact.name ? contact.name.split(' ')[0] : 'there'},\n\nWe wanted to reach out from the Westlake High School alumni network regarding your community profile.`}
         />
-      </motion.aside>
-    </motion.div>
+    </>
   );
 }

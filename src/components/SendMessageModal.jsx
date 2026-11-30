@@ -1,31 +1,43 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Send, Lock, CheckCircle2, Mail, ShieldAlert, Sparkles, ArrowRight } from 'lucide-react';
+import { useId, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { X, Send, Lock, Mail } from 'lucide-react';
 import { sendRelayMessage, obscureEmail, isContactUnlocked } from '../utils/messageRelayStore';
+import Dialog from './ui/Dialog';
+import SuccessCheck from './motion/SuccessCheck';
+import DiamondBurst from './motion/DiamondBurst';
+import { fadeUp, transition } from '../lib/motion';
 
-export default function SendMessageModal({
-  isOpen,
-  onClose,
-  recipient,
-  currentUser,
-  defaultSubject = '',
-  defaultBody = '',
-  onSent,
-}) {
-  const [subject, setSubject] = useState(defaultSubject || `Connecting via ChapConnect — Westlake Alumni`);
+/**
+ * Compose and send a relayed message. Callers keep this mounted and toggle
+ * `isOpen`, so the dialog can animate out. The last recipient is remembered
+ * for the length of that exit, after the caller has already cleared it.
+ */
+export default function SendMessageModal({ isOpen, onClose, recipient, ...rest }) {
+  const [shown, setShown] = useState(recipient || null);
+  if (recipient && recipient !== shown) setShown(recipient);
+  const r = recipient || shown;
+  const titleId = useId();
+
+  return (
+    <Dialog
+      open={Boolean(isOpen && r)}
+      onClose={onClose}
+      labelledBy={titleId}
+      closeOnOverlay={false}
+      overlayClassName="bg-navy-950/70 backdrop-blur-xs"
+      className="bg-surface border border-rule w-full max-w-lg p-6 sm:p-8 panel shadow-2xl relative max-h-[90vh] overflow-y-auto"
+    >
+      <Compose recipient={r} onClose={onClose} titleId={titleId} {...rest} />
+    </Dialog>
+  );
+}
+
+// Mounted fresh each time the dialog opens, so the draft always starts from
+// the defaults the caller passes.
+function Compose({ recipient, onClose, titleId, currentUser, defaultSubject = '', defaultBody = '', onSent }) {
+  const [subject, setSubject] = useState(defaultSubject || 'Hello from a fellow Chap');
   const [body, setBody] = useState(defaultBody || '');
   const [isSent, setIsSent] = useState(false);
-  const [lastSentMsg, setLastSentMsg] = useState(null);
-
-  React.useEffect(() => {
-    if (isOpen) {
-      setSubject(defaultSubject || `Connecting via ChapConnect — Westlake Alumni`);
-      setBody(defaultBody || '');
-      setIsSent(false);
-    }
-  }, [isOpen, recipient, defaultSubject, defaultBody]);
-
-  if (!isOpen || !recipient) return null;
 
   const recipientId = recipient.id || recipient.sourceId || recipient.key || 'contact';
   const recipientName = recipient.name || 'Alumni Contact';
@@ -56,62 +68,56 @@ export default function SendMessageModal({
       body,
     });
 
-    setLastSentMsg(sent);
     setIsSent(true);
     if (onSent) onSent(sent);
   };
 
-  const handleResetAndClose = () => {
-    setIsSent(false);
-    onClose();
-  };
+  const handleResetAndClose = () => onClose();
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-navy-950/70 backdrop-blur-xs overlay-in">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95, y: 14 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.95, y: 10 }}
-          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="bg-surface border border-rule w-full max-w-lg p-6 sm:p-8 panel shadow-2xl relative max-h-[90vh] overflow-y-auto"
-        >
+    <>
           {/* Header */}
           <div className="flex items-start justify-between pb-4 border-b border-rule">
             <div>
-              <span className="text-xs font-semibold tracking-wider text-action-text uppercase">Direct Email Relay</span>
-              <h2 className="text-2xl font-semibold text-ink tracking-tight mt-0.5">
+              <span className="text-sm font-semibold text-action-text">Message a Chap</span>
+              <h2 id={titleId} className="text-2xl font-semibold text-ink tracking-tight mt-0.5">
                 Message {recipientName}
               </h2>
               <p className="text-xs text-ink-muted mt-0.5">{recipientRole}</p>
             </div>
             <button
+              type="button"
               onClick={handleResetAndClose}
+              aria-label="Close"
               className="p-1 text-ink-faint hover:text-ink transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
+          <AnimatePresence mode="wait" initial={false}>
           {isSent ? (
             <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
+              key="sent"
+              variants={fadeUp}
+              initial="hidden"
+              animate="show"
               className="py-6 text-center space-y-4"
             >
-              <div className="w-14 h-14 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-8 h-8" />
+              <div className="relative w-14 h-14 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto">
+                <SuccessCheck size={32} delay={0.1} />
+                <DiamondBurst delay={0.2} rx={52} ry={44} />
               </div>
-              <h3 className="text-xl font-semibold text-ink">Delivered to Their Email Inbox!</h3>
+              <h3 className="text-xl font-semibold text-ink">Message sent</h3>
               <p className="text-sm text-ink-muted max-w-sm mx-auto leading-relaxed">
-                Your message was sent to <strong className="text-ink">{displayEmail}</strong> with your email attached as the Reply-To address.
+                We emailed it to {recipientName} at <strong className="text-ink">{displayEmail}</strong>. Their reply comes straight to your inbox.
               </p>
 
               {/* Email Relay Receipt */}
               <div className="bg-sunken border border-rule p-4 text-xs text-left panel space-y-2 text-ink">
-                <div className="font-semibold text-action-text flex items-center gap-1.5 uppercase tracking-wide text-[11px]">
+                <div className="font-semibold text-action-text flex items-center gap-1.5 text-xs">
                   <Mail className="w-3.5 h-3.5" />
-                  <span>Email Dispatch Receipt</span>
+                  <span>What they'll get</span>
                 </div>
                 <div className="space-y-1 font-mono text-[11px] text-ink-muted">
                   <div><strong>To:</strong> {recipientName} &lt;{displayEmail}&gt;</div>
@@ -119,12 +125,14 @@ export default function SendMessageModal({
                   <div><strong>Subject:</strong> {subject}</div>
                 </div>
                 <div className="pt-2 border-t border-rule text-xs text-ink-muted font-sans leading-relaxed">
-                  When <strong>{recipientName}</strong> opens the email and hits <strong>Reply</strong>, their response goes directly to your email (<strong className="text-ink">{senderEmail}</strong>). Their reply also unlocks their full profile contact details on ChapConnect!
+                  When <strong>{recipientName}</strong> replies, it goes to <strong className="text-ink">{senderEmail}</strong>, and you'll see their email on their card.
                 </div>
               </div>
 
               <div className="pt-2">
+                {/* The Send button this replaced had focus; hand it to Done. */}
                 <button
+                  autoFocus
                   onClick={handleResetAndClose}
                   className="btn btn-primary w-full"
                 >
@@ -133,49 +141,57 @@ export default function SendMessageModal({
               </div>
             </motion.div>
           ) : (
-            <form onSubmit={handleSend} className="space-y-4 pt-4">
+            <motion.form
+              key="compose"
+              onSubmit={handleSend}
+              className="space-y-4 pt-4"
+              initial={false}
+              exit={{ opacity: 0, y: -6, transition: transition.exit }}
+            >
               {/* Privacy Notice Box with Sender Reply-To */}
               <div className="bg-sunken border border-rule p-3.5 flex items-start gap-3 panel">
                 <Lock className="w-4 h-4 text-action-text shrink-0 mt-0.5" />
                 <div className="text-xs leading-relaxed text-ink-muted">
                   <div className="font-semibold text-ink flex items-center gap-2">
-                    <span>Recipient Email Obscured:</span>
+                    <span>Their email stays hidden:</span>
                     <span className="font-mono bg-surface border border-rule px-1.5 py-0.5 text-ink-faint rounded-xs">
                       {displayEmail}
                     </span>
                   </div>
                   <p className="mt-1">
-                    This message delivers directly to their personal inbox. Your email (<strong className="text-ink font-mono">{senderEmail}</strong>) is attached as the <strong>Reply-To</strong> address so they can simply hit reply from their email account to message you back!
+                    We'll email them for you. Your email (<strong className="text-ink">{senderEmail}</strong>) goes with it, so they can reply from their own inbox.
                   </p>
                 </div>
               </div>
 
               {/* Subject Field */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-ink-faint mb-1.5">
-                  Subject Line
+                <label htmlFor="msg-subject" className="label">
+                  Subject
                 </label>
                 <input
+                  id="msg-subject"
                   type="text"
                   required
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Subject of your message..."
+                  placeholder="e.g. A question about UT engineering"
                   className="w-full px-3.5 py-2.5 text-sm bg-sunken border border-rule text-ink focus:outline-none focus:border-action panel rounded-slight"
                 />
               </div>
 
               {/* Message Body Field */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-ink-faint mb-1.5">
-                  Your Message
+                <label htmlFor="msg-body" className="label">
+                  Message
                 </label>
                 <textarea
+                  id="msg-body"
                   required
                   rows={6}
                   value={body}
                   onChange={(e) => setBody(e.target.value)}
-                  placeholder="Introduce yourself and share what you'd love to connect about..."
+                  placeholder="Say who you are and what you'd like to ask"
                   className="w-full px-3.5 py-2.5 text-sm bg-sunken border border-rule text-ink focus:outline-none focus:border-action panel rounded-slight leading-relaxed"
                 />
               </div>
@@ -194,13 +210,12 @@ export default function SendMessageModal({
                   className="btn btn-primary"
                 >
                   <Send className="w-4 h-4" />
-                  <span>Send via Relay</span>
+                  <span>Send message</span>
                 </button>
               </div>
-            </form>
+            </motion.form>
           )}
-        </motion.div>
-      </div>
-    </AnimatePresence>
+          </AnimatePresence>
+    </>
   );
 }
