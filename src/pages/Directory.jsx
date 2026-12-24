@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { fadeUp, staggerDelay } from '../lib/motion';
 import { RowSkeleton } from '../components/ui/Skeleton';
-import { selectAll } from '../utils/supabaseClient';
+import { directoryProfiles, selectAll } from '../utils/supabaseClient';
 import { Search, ArrowLeft, ArrowRight, Mail, CheckCircle2 } from 'lucide-react';
 import SendMessageModal from '../components/SendMessageModal';
 import { isContactUnlocked } from '../utils/messageRelayStore';
@@ -27,11 +27,7 @@ export default function Directory({ session }) {
     async function fetchDirectory() {
       setLoading(true);
       const [alumniRes, mentorsRes] = await Promise.all([
-        selectAll(
-          'user_profiles',
-          'id, user_id, name, grad_year, email, college, major, career, company, location',
-          q => q.eq('post_grad_school', 'ALUMNI_METADATA'),
-        ),
+        directoryProfiles('id, user_id, name, grad_year, college, major, career, company, location, post_grad_school'),
         selectAll('mentors', 'id, name, grad_year, college, current_position, location, role, company'),
       ]);
 

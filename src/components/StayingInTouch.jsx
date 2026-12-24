@@ -11,14 +11,15 @@ const METHODS = [
   { key: 'Other', label: 'Other', field: 'Username or link', type: 'text', placeholder: 'e.g. @username' },
 ];
 
-export default function StayingInTouch({ value = {}, onChange }) {
+export default function StayingInTouch({ value = {}, onChange, accountEmail = '' }) {
   const uid = useId();
   const method = METHODS.find((m) => m.key === value.contactPlatform);
   const set = (patch) => onChange(patch);
   const pick = (key) => set(
     value.contactPlatform === key
       ? { contactPlatform: '', contactInfo: '', otherContactPlatform: '' }
-      : { contactPlatform: key, contactInfo: '', otherContactPlatform: '' },
+      // Email starts as the address they signed up with; they can change it.
+      : { contactPlatform: key, contactInfo: key === 'Email' ? accountEmail : '', otherContactPlatform: '' },
   );
 
   return (

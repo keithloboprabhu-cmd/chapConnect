@@ -1,9 +1,9 @@
-import { supabase } from './supabaseClient';
+import { supabase, usingSupabase } from './supabaseClient';
 
 import { rankByAffinity, explainMatch } from './affinityEngine';
 import { BLOCKS, VECTOR_SIZE } from './affinityTaxonomy';
 
-async function findAIBestMatch(userProfile, mentors, apiKey) {
+async function findAIBestMatch(userProfile, mentors) {
   const excludedIds = userProfile.excludedIds || [];
   const userLowerName = (userProfile.name || '').trim().toLowerCase();
 
@@ -21,9 +21,9 @@ async function findAIBestMatch(userProfile, mentors, apiKey) {
   if (candidates.length === 0) return null;
 
   // Prepare a smaller prompt representation of candidates to save tokens
+  // No names, emails or contact details go to the AI provider: it picks by id.
   const formattedCandidates = candidates.map(c => ({
     id: c.id,
-    name: c.name,
     college: c.college,
     major: c.major || c.education,
     career: c.career || c.role || c.current_position,
@@ -35,7 +35,6 @@ async function findAIBestMatch(userProfile, mentors, apiKey) {
   }));
 
   const studentProfile = {
-    name: userProfile.name,
     gradYear: userProfile.gradYear || userProfile.grad_year,
     targetColleges: userProfile.targetColleges || userProfile.college,
     targetCareers: userProfile.targetCareers || userProfile.career,
@@ -84,7 +83,11 @@ ${JSON.stringify(studentProfile, null, 2)}
 Candidate Mentors:
 ${JSON.stringify(formattedCandidates, null, 2)}`;
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  // Sent through our own server (api/match.js), which holds the Gemini key and
+  // checks that the caller is signed in. The key is never in the browser.
+  const { data: { session } } = await supabase.auth.getSession();
+  // The server only serves Google-signed-in members; others use the algorithm.
+  if (!session?.access_token || session.user?.is_anonymous) return null;
   
   const controller = new AbortController();
   const timeoutLimit = userProfile.forceNoTimeout ? 300000 : 150000; // 5 mins if no timeout vs 150s
@@ -97,21 +100,14 @@ ${JSON.stringify(formattedCandidates, null, 2)}`;
   try {
     console.log("matchingEngine: Sending fetch request to Gemini AI...");
     console.time("⏰ gemini_api_fetch_call");
-    response = await fetch(url, {
+    response = await fetch('/api/match', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
       },
       signal: controller.signal,
-      body: JSON.stringify({
-        contents: [{
-          parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }]
-        }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.2
-        }
-      })
+      body: JSON.stringify({ prompt: `${systemPrompt}\n\n${userPrompt}` }),
     });
     console.timeEnd("⏰ gemini_api_fetch_call");
     clearTimeout(timeoutId);
@@ -176,11 +172,13 @@ export async function findBestMatch(userProfile) {
     console.log("matchingEngine: Local algorithm match type requested. Bypassing Gemini AI.");
   } else {
     // 1. Check if Gemini API key exists, if so try AI matchmaking first
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-    if (apiKey) {
+    // VITE_AI_MATCHING=on turns the AI matcher on. It's a switch, not a
+    // secret: the Gemini key itself is GEMINI_API_KEY on the server.
+    const aiOn = import.meta.env.VITE_AI_MATCHING === 'on' && usingSupabase;
+    if (aiOn) {
       try {
-        console.log("matchingEngine: VITE_GEMINI_API_KEY detected, initiating Gemini AI Matcher...");
-        const aiResult = await findAIBestMatch(userProfile, mentors, apiKey);
+        console.log("matchingEngine: AI matching on, asking the server...");
+        const aiResult = await findAIBestMatch(userProfile, mentors);
         if (aiResult) {
           console.log("matchingEngine: Gemini AI successfully matched with mentor:", aiResult.mentor.name);
           return aiResult;
@@ -193,10 +191,8 @@ export async function findBestMatch(userProfile) {
         }
       }
     } else {
-      console.warn("matchingEngine: VITE_GEMINI_API_KEY not found.");
-      if (userProfile.matchType === 'ai') {
-        throw new Error("Gemini AI matching is not configured. VITE_GEMINI_API_KEY is missing.");
-      }
+      // Off: fall through to the algorithmic matcher below.
+      console.warn("matchingEngine: AI matching is off (VITE_AI_MATCHING); using the algorithmic matcher.");
     }
   }
 

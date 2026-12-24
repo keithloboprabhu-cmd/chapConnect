@@ -39,7 +39,7 @@ export default function WestlakeHighlights({ value = {}, onChange, showHighlight
             value={highlight}
             onChange={(e) => set({ highlight: e.target.value })}
             className="input"
-            placeholder="e.g. Team captain, or the lead in the spring musical"
+            placeholder="e.g. Being the lead in the spring musical or 2022 HOSA State Competition"
             aria-describedby={`${id}-highlight-help`}
           />
           <p id={`${id}-highlight-help`} className={`${dense ? 'mt-1.5' : 'mt-2'} flex justify-between gap-4 text-sm text-ink-faint`}>

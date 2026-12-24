@@ -23,7 +23,9 @@ A web app for the Westlake High School (Eanes ISD, Austin TX) alumni community. 
 |---|---|---|
 | `VITE_SUPABASE_URL` | yes for persistence | Client is constructed with `''`; DB calls fail and features degrade to local storage |
 | `VITE_SUPABASE_ANON_KEY` | yes for persistence | Same |
-| `VITE_GEMINI_API_KEY` | no | AI matching is unavailable; the algorithmic matcher is used |
+| `VITE_AI_MATCHING` | no | Set to `on` to use the AI matcher (through `api/match.js`); otherwise the algorithmic matcher is used |
+| `GEMINI_API_KEY` (server only, Vercel) | no | Read by `api/match.js`. Never prefix it with `VITE_`: that would put it in the browser bundle |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` (server only, Vercel) | with AI matching | Let `api/match.js` check the caller is signed in |
 
 ### Commands
 

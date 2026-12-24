@@ -4,11 +4,12 @@ import { useId } from 'react';
 // roadrunner: its top end grows a crest, eye and beak. Colours come from the
 // --logo-* tokens so the mark follows the scheme and theme. On the navy field
 // the bird turns light and the inner C takes the red, since red detail on navy
-// is too low-contrast to read.
-export default function ChapLogo({ onNavy = false, className = 'h-8 w-auto', title = 'ChapConnect' }) {
+// is too low-contrast to read. onPaper is for the poster panels, which stay
+// light in both themes: there the inner C stays navy even in dark mode.
+export default function ChapLogo({ onNavy = false, onPaper = false, className = 'h-8 w-auto', title = 'ChapConnect' }) {
   const maskId = `chap-eye-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const bird = onNavy ? 'var(--logo-a-on-navy)' : 'var(--logo-b)';
-  const inner = onNavy ? 'var(--logo-b-on-navy)' : 'var(--logo-a)';
+  const inner = onNavy ? 'var(--logo-b-on-navy)' : onPaper ? '#102047' : 'var(--logo-a)';
   return (
     <svg viewBox="12 -14 226 227" className={className} role="img" aria-label={title || undefined} aria-hidden={title ? undefined : true}>
       <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="-20" width="250" height="240">

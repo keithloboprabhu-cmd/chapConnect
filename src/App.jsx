@@ -1,14 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { transition } from './lib/motion';
-import { supabase } from './utils/supabaseClient';
+import { supabase, usingSupabase } from './utils/supabaseClient';
 import WelcomeScreen from './components/WelcomeScreen';
 import OnboardingFlow from './components/OnboardingFlow';
 import MatchPage from './pages/MatchPage';
 import Dashboard from './pages/Dashboard';
 import Directory from './pages/Directory';
 import AdminCRM from './pages/AdminCRM';
+import LegalPage from './pages/LegalPage';
 import IntroSplash from './components/IntroSplash';
 import { Loader2 } from 'lucide-react';
 
@@ -19,9 +20,35 @@ import { Loader2 } from 'lucide-react';
 // `initial: false` in the presence context for as long as the first route
 // stays mounted, which silently skipped every entrance animation mounted
 // inside it later (tab switches, reveals, bursts).
-function AnimatedRoutes({ session }) {
+// Pages anyone can read without an account. Everywhere else needs a session,
+// so with the real database a visitor who hasn't signed in with Google gets an
+// anonymous account the first time they go past these pages.
+const PUBLIC_PATHS = ['/', '/privacy', '/terms'];
+
+function AnimatedRoutes({ session, ensureSession, authError }) {
   const location = useLocation();
   const [firstKey] = useState(location.key);
+  const needsSession = !PUBLIC_PATHS.includes(location.pathname);
+  useEffect(() => {
+    if (needsSession && !session) ensureSession();
+  }, [needsSession, session, ensureSession]);
+
+  if (needsSession && !session) {
+    return (
+      <div className="min-h-[100dvh] grid place-items-center bg-canvas p-6" role={authError ? 'alert' : 'status'}>
+        {authError ? (
+          <div className="max-w-md text-center">
+            <h1 className="font-heading text-3xl text-ink">Couldn't start your session</h1>
+            <p className="mt-3 text-ink-muted">ChapConnect couldn't create your account just now. Try again in a minute, or continue with Google.</p>
+            <p className="mt-2 text-sm text-ink-faint">{authError}</p>
+            <button type="button" onClick={() => window.location.assign('/')} className="btn btn-primary mt-6">Back to the start</button>
+          </div>
+        ) : (
+          <Loader2 className="w-10 h-10 text-ink-faint animate-spin" aria-label="Starting your session" />
+        )}
+      </div>
+    );
+  }
   return (
     <AnimatePresence mode="wait">
       <motion.div
@@ -37,6 +64,8 @@ function AnimatedRoutes({ session }) {
           <Route path="/dashboard" element={<Dashboard session={session} />} />
           <Route path="/directory" element={<Directory session={session} />} />
           <Route path="/admin" element={<AdminCRM session={session} />} />
+          <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+          <Route path="/terms" element={<LegalPage doc="terms" />} />
         </Routes>
       </motion.div>
     </AnimatePresence>
@@ -73,48 +102,67 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [showIntro, setShowIntro] = useState(true);
 
-  useEffect(() => {
-    // Slightly after the intro's own 2.6s CSS fade, so unmount is never the
-    // thing the user is waiting on.
-    const t = setTimeout(() => setShowIntro(false), 2800);
-    return () => clearTimeout(t);
+  // The splash times itself (its fade's animationend, with a fallback timer)
+  // from when it mounts, which is after the session check.
+  const endIntro = useCallback(() => setShowIntro(false), []);
+
+  // With the real database, a visitor who hasn't signed in with Google gets an
+  // anonymous Supabase account, so every row they write belongs to a real
+  // account the database can check (see supabase/SECURITY.md). If that fails
+  // the app says so: a made-up browser id would be refused on every write.
+  const [authError, setAuthError] = useState('');
+  const signingIn = useRef(false);
+  const ensureSession = useCallback(async () => {
+    if (!usingSupabase || signingIn.current) return;
+    signingIn.current = true;
+    const { data, error } = await supabase.auth.signInAnonymously();
+    signingIn.current = false;
+    if (error || !data?.session) {
+      setAuthError(error?.message || 'No session was returned.');
+      return;
+    }
+    setSession(data.session);
   }, []);
 
   useEffect(() => {
     // 1. Use a real Supabase session if one exists; otherwise auto-enter locally.
+    // Offline, everyone gets a browser-only id. With the real database, an
+    // existing session is used; otherwise the anonymous account is created
+    // only when the visitor goes past the public pages (ensureSession).
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session || ensureLocalSession());
+      setSession(session || (usingSupabase ? null : ensureLocalSession()));
       setLoading(false);
     });
 
-    // 2. Listen to authentication changes (falls back to local session on sign-out).
+    // 2. Listen to authentication changes. Signing out ends the session; the
+    // sign-out path reloads the page, which signs in afresh.
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session || ensureLocalSession());
+      if (session) setSession(session);
       setLoading(false);
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center p-6 bg-sunken panel">
-        <Loader2 className="w-16 h-16 text-ink-faint animate-spin mb-6" />
-        <h2 className="text-3xl font-semibold text-ink tracking-tight">Initializing Session...</h2>
-      </div>
-    );
-  }
-
   // reducedMotion="user": with the OS setting on, framer-motion drops every
   // transform and layout animation app-wide (opacity still fades), and the
   // components that hide things before an entrance skip that state.
+  // The splash sits at the same place in the tree whether or not the session
+  // check has finished, so it is the first thing painted and never restarts.
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative">
-        {showIntro && <IntroSplash />}
-        <BrowserRouter>
-          <AnimatedRoutes session={session} />
-        </BrowserRouter>
+        {showIntro && <IntroSplash onDone={endIntro} />}
+        {loading ? (
+          <div className="min-h-[100dvh] flex flex-col items-center justify-center p-6 bg-sunken panel">
+            <Loader2 className="w-16 h-16 text-ink-faint animate-spin mb-6" />
+            <h2 className="text-3xl font-semibold text-ink tracking-tight">Initializing Session...</h2>
+          </div>
+        ) : (
+          <BrowserRouter>
+            <AnimatedRoutes session={session} ensureSession={ensureSession} authError={authError} />
+          </BrowserRouter>
+        )}
       </div>
     </MotionConfig>
   );

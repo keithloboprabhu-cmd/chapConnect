@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient.js';
+import { supabase, usingSupabase } from './supabaseClient.js';
 
 const K_MESSAGES = 'cc_relay_messages_v1';
 let _messages = [];
@@ -62,9 +62,17 @@ export async function initMessageRelay() {
       repliedAt: r.replied_at || null,
       createdAt: r.created_at,
     }));
-  } catch {
-    _mode = 'local';
-    _messages = lread(K_MESSAGES, []);
+  } catch (err) {
+    // With the real database, a failed load is a failure, not a reason to use
+    // this browser's copy instead.
+    if (usingSupabase) {
+      console.error('[relay] could not load messages', err?.message);
+      _mode = 'supabase';
+      _messages = [];
+    } else {
+      _mode = 'local';
+      _messages = lread(K_MESSAGES, []);
+    }
   }
   _loaded = true;
   return _mode;
@@ -121,7 +129,7 @@ export function sendRelayMessage({
     id,
     senderId,
     senderName: senderName || 'A fellow Chap',
-    senderEmail: senderEmail || 'chap@chapconnect.org',
+    senderEmail: senderEmail || 'kl93951@eanesisd.net',
     recipientId: String(recipientId),
     recipientName: recipientName || 'Alumni Contact',
     recipientEmail: recipientEmail || '',
@@ -142,11 +150,9 @@ export function sendRelayMessage({
       id: record.id,
       sender_id: record.senderId,
       sender_name: record.senderName,
-      sender_email: record.senderEmail,
+      // No email addresses in the row: contact_for() decides who sees them.
       recipient_id: record.recipientId,
       recipient_name: record.recipientName,
-      recipient_email: record.recipientEmail,
-      obscured_email: record.obscuredEmail,
       subject: record.subject,
       body: record.body,
       status: record.status,
@@ -175,11 +181,8 @@ export function recordReply(messageId, replyText = "Hi! Great to connect. Lookin
   msg.repliedAt = new Date().toISOString();
 
   if (_mode === 'supabase') {
-    supabase.from('relay_messages').update({
-      reply_status: 'replied',
-      reply_text: replyText,
-      replied_at: msg.repliedAt,
-    }).eq('id', messageId).then(({ error }) => {
+    // Only the recipient can mark a message replied; the server checks.
+    supabase.rpc('reply_to_message', { p_id: messageId, p_text: replyText }).then(({ error }) => {
       if (error) console.error('[relay] Failed to record reply in Supabase:', error);
     });
   } else {

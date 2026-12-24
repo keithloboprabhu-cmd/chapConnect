@@ -2,9 +2,10 @@ import React, { useState, useEffect } from 'react';
 import Magnetic from './ui/Magnetic';
 import ChapLogo from './ChapLogo';
 import ThemeControls from './ui/ThemeControls';
-import { PosterArt, Sticker, JacketStripe } from './hills';
+import { PosterArt, JacketStripe } from './hills';
 import { Contours } from './hills/motifs';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { LEGAL } from '../legal/legalConfig';
 import { motion, useReducedMotion } from 'framer-motion';
 import { duration, ease } from '../lib/motion';
 import { LogOut } from 'lucide-react';
@@ -109,7 +110,7 @@ export default function WelcomeScreen({ session }) {
         <div className="grain" aria-hidden="true" />
         <div className="relative z-[1] flex flex-col gap-5 px-6 pt-6 pb-7 sm:gap-6 sm:px-12 sm:pt-8 lg:gap-10 lg:px-16 lg:pt-14">
         <motion.div {...rise(0.05)} className="flex items-center justify-between gap-4">
-          <p className="text-sm text-[#3A4560]"><span className="hidden sm:inline">Eanes ISD, </span>Westlake High School</p>
+          <span aria-hidden="true" />
           <ThemeControls />
         </motion.div>
 
@@ -117,8 +118,8 @@ export default function WelcomeScreen({ session }) {
             stays tight to the top to finish above the ridges. */}
         <div className="hero-copy">
           <motion.div {...rise(0.08)}>
-            <ChapLogo className="mb-5 h-12 w-auto sm:h-14" />
-            <Sticker className="block mb-2 text-lg sm:text-[21px]">Pride of the Hills</Sticker>
+            <ChapLogo onPaper className="mb-5 h-12 w-auto sm:h-14" />
+            <p className="stk mb-2 text-lg font-bold! text-westlake-red sm:text-[21px]">Eanes ISD, Westlake High School</p>
           </motion.div>
           <motion.h1
             {...rise(0.12)}
@@ -162,7 +163,7 @@ export default function WelcomeScreen({ session }) {
           className="relative w-full max-w-sm mx-auto"
         >
           <h2 className="font-heading text-3xl font-semibold text-ink tracking-tight">Join or sign in</h2>
-          <p className="mt-2 text-ink-muted">For Westlake alumni and current students. Find Chaps by class, college, city or line of work, and message them.</p>
+          <p className="mt-2 text-ink-muted">For Westlake alumni and current students. Find Chaps by class, college, city or career, and connect with them.</p>
 
           {isGoogleSession && (
             <div className="mt-8 flex items-center justify-between gap-3 border border-rule bg-sunken px-4 py-3 panel">
@@ -217,6 +218,19 @@ export default function WelcomeScreen({ session }) {
               Continue
             </Magnetic>
           </form>
+
+          <p className="mt-4 text-sm text-ink-muted">
+            By continuing, you agree to our <Link to="/terms" className="font-medium text-ink underline underline-offset-2">Terms</Link> and <Link to="/privacy" className="font-medium text-ink underline underline-offset-2">Privacy Policy</Link>. You must be {LEGAL.minimumAge} or older.
+          </p>
+
+          {/* TEMPORARY: demo sign-in for previewing the app. Remove before launch. */}
+          <button
+            type="button"
+            onClick={() => import('../utils/demoSession').then((m) => m.startDemo())}
+            className="mt-4 w-full border border-dashed border-rule-strong py-3 text-sm font-semibold text-ink-muted hover:border-ink hover:text-ink cursor-pointer transition-colors"
+          >
+            Demo sign-in (temporary): skip onboarding
+          </button>
 
           <button
             type="button"

@@ -8,20 +8,26 @@ import { Skeleton } from './ui/Skeleton';
 import SegmentedControl from './ui/SegmentedControl';
 import { Sticker } from './hills';
 import { Warbler } from './hills/motifs';
-import { ChevronDown, Forward, Handshake, Lock, MessageCircleQuestion, Search, Send, ShieldCheck, ThumbsUp, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Briefcase, Building2, Check, ChevronDown, Forward, Handshake, Lock, MapPin, MessageCircleQuestion, School, Search, Send, ShieldCheck, Shuffle, ThumbsUp, X } from 'lucide-react';
 import Autocomplete from './Autocomplete';
 import ChapAvatar from './ChapAvatar';
 import ClassBadge from './ClassBadge';
 import ChapEmpty from './ChapEmpty';
+import RevealedContact from './RevealedContact';
 import { COLLEGES } from '../utils/colleges';
 import { INDUSTRIES } from '../utils/smartSearch';
 import {
   initAskChap, askQuestion, answerQuestion, acceptConnect, passQuestion, markHelpful,
-  questionsAskedBy, questionsFor, isConnected, sharedAnswers, similarQuestions,
+  questionsAskedBy, questionsFor, isConnected, publicQuestions, similarQuestions, widenQuietQuestions,
   detectTags, pickRecipients, storeMode, TOPICS, TOPIC_LABEL,
 } from '../utils/askChapStore';
 import { sampleQuestions } from '../utils/askChapSamples';
 
+// Runs a store action; a failure (e.g. the server refused it) is shown, not swallowed.
+const tryOr = async (action, then) => {
+  try { await action(); } catch (err) { window.alert(err.message); }
+  then?.();
+};
 const when = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const first = (name = '') => String(name).split(' ')[0];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -57,6 +63,14 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
   const refresh = () => setTick(t => t + 1);
   const [ready, setReady] = useState(false);
   useEffect(() => { initAskChap().then(() => setReady(true)); }, []);
+  // Questions nobody has answered in three days go to a couple more alumni.
+  const haveCandidates = candidates.length > 0;
+  useEffect(() => {
+    if (!ready || !haveCandidates) return;
+    widenQuietQuestions(candidates).then(n => { if (n) setTick(t => t + 1); });
+    // Once per load, when the alumni list arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, haveCandidates]);
 
   const userId = profile?.user_id;
   const myId = String(me?.id ?? '');
@@ -69,7 +83,7 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
   // Everything people can read: shared answers, plus examples in the offline demo.
   const library = useMemo(() => {
     if (!ready) return [];
-    const real = sharedAnswers().filter(q => q.askerId !== userId);
+    const real = publicQuestions().filter(q => q.askerId !== userId);
     const samples = storeMode() === 'local' ? sampleQuestions(candidates) : [];
     return [...real, ...samples].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     // tick re-reads the store after an answer, a pass or a new question.
@@ -79,12 +93,12 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
   // With questions waiting, open on them; otherwise on asking. Chosen once,
   // when the questions load, so answering the last one doesn't switch tabs.
   const [view, setView] = useState(null);
-  if (ready && view === null) setView(waiting > 0 ? 'inbox' : 'ask');
-  const current = view || 'ask';
-  const [browse, setBrowse] = useState({ query: '', topic: '', openId: null });
+  if (ready && view === null) setView(waiting > 0 ? 'inbox' : 'browse');
+  const current = view || 'browse';
+  const [browse, setBrowse] = useState({ query: '', topic: '', openId: null, sort: 'new' });
   const [draft, setDraft] = useState('');
 
-  const openAnswer = (q) => { setBrowse({ query: '', topic: '', openId: q.id }); setView('browse'); };
+  const openAnswer = (q) => { setBrowse({ query: '', topic: '', openId: q.id, sort: 'new' }); setView('browse'); };
   const askInstead = (text) => { setDraft(text); setView('ask'); };
 
   const viewChap = useMemo(() => {
@@ -94,8 +108,8 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
   }, [candidates, onViewChap]);
 
   const tabs = [
-    { value: 'ask', label: 'Ask' },
-    { value: 'browse', label: 'Answers' },
+    { value: 'browse', label: 'Questions' },
+    { value: 'ask', label: mine.length ? `Ask · yours (${mine.length})` : 'Ask' },
     ...(!isStudent ? [{ value: 'inbox', label: waiting > 0 ? `For you (${waiting})` : 'For you' }] : []),
   ];
 
@@ -147,7 +161,7 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
         )}
 
         {current === 'browse' && (
-          <BrowseAnswers
+          <QuestionBoard
             ready={ready}
             library={library}
             state={browse}
@@ -221,7 +235,7 @@ function AskForm({ initialText = '', profile, isStudent, candidates, library, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [enough, typed, tagKey, candidates],
   );
-  const similar = useMemo(() => similarQuestions(typed, library), [typed, library]);
+  const similar = useMemo(() => similarQuestions(typed, library.filter(q => q.answers.length)), [typed, library]);
   const strong = recipients.some(r => r.s > 1);
 
   const fillExample = (ex) => {
@@ -230,11 +244,20 @@ function AskForm({ initialText = '', profile, isStudent, candidates, library, on
     boxRef.current?.focus();
   };
 
+  const [sendError, setSendError] = useState('');
   const submit = async (e) => {
     e.preventDefault();
     if (text.trim().length < 10) return;
     setBusy(true);
-    const q = await askQuestion({ asker: profile || {}, question: text, tags: { ...tags, topic }, candidates, isStudent, share });
+    setSendError('');
+    let q;
+    try {
+      q = await askQuestion({ asker: profile || {}, question: text, tags: { ...tags, topic }, candidates, isStudent, share });
+    } catch (err) {
+      setSendError(err.message);
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     setSent(q.routedTo.length);
     setText('');
@@ -248,6 +271,7 @@ function AskForm({ initialText = '', profile, isStudent, candidates, library, on
 
   return (
     <form onSubmit={submit} className="space-y-5 blk cut p-5 sm:p-6">
+      {sendError && <p role="alert" className="text-sm font-medium text-bad">{sendError}</p>}
       <div>
         <p className="label">What is it about? <span className="font-normal text-ink-faint">(optional)</span></p>
         <SegmentedControl
@@ -476,15 +500,17 @@ function MyQuestion({ q, index = 0, candidates, onDone }) {
                     <button
                       type="button"
                       aria-pressed={!!a.helpful}
-                      onClick={async () => { await markHelpful(q.id, a.alumId); onDone(); }}
+                      onClick={() => tryOr(() => markHelpful(q.id, a.alumId), onDone)}
                       className="chip h-8"
                     >
                       <ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" /> {a.helpful ? 'Helpful' : 'This helped'}
                     </button>
                     {connected ? (
-                      <p className="flex items-center gap-1.5 text-sm text-good"><Handshake className="w-4 h-4" /> Connected. Reach {first(a.alumName)} at {a.alumContact || 'the contact on their profile'}.</p>
+                      <RevealedContact targetId={a.alumId} fallback={a.alumContact}>
+                        {({ contact }) => <p className="flex items-center gap-1.5 text-sm text-good"><Handshake className="w-4 h-4" /> Connected. Reach {first(a.alumName)} at {contact || 'the contact on their profile'}.</p>}
+                      </RevealedContact>
                     ) : a.openToConnect ? (
-                      <button type="button" onClick={async () => { await acceptConnect(q.id, a.alumId); onDone(); }} className="btn btn-secondary btn-sm">
+                      <button type="button" onClick={() => tryOr(() => acceptConnect(q.id, a.alumId), onDone)} className="btn btn-secondary btn-sm">
                         <Handshake className="w-4 h-4" /> <span>Connect with {first(a.alumName)}</span>
                       </button>
                     ) : null}
@@ -499,128 +525,230 @@ function MyQuestion({ q, index = 0, candidates, onDone }) {
   );
 }
 
-/* --------------------------------------------------------------- Browse */
+/* ---------------------------------------------------------------- Board */
 
-function BrowseAnswers({ ready, library, state, setState, canAnswer, me, userId, onAsk, onDone }) {
-  const { query, topic, openId } = state;
+// The question board, laid out like the Q&A boards people already know
+// (Stack Overflow's list, Discourse's categories): one row per question with
+// its answer count up front, sort tabs for newest, unanswered and most
+// helpful, topics down the side, and a question opens into its own thread
+// with the answer the asker found helpful pinned first.
+const TOPIC_ICON = { college: School, major: BookOpen, internship: Briefcase, field: Building2, city: MapPin, switch: Shuffle };
+const SORTS = [
+  { value: 'new', label: 'Newest' },
+  { value: 'open', label: 'Unanswered' },
+  { value: 'helpful', label: 'Most helpful' },
+];
+
+function AnswerCount({ q }) {
+  const n = q.answers.length;
+  const helped = q.answers.some(a => a.helpful);
+  const look = helped ? 'border-good bg-good text-surface' : n ? 'border-good text-good' : 'border-rule text-ink-faint';
+  return (
+    <div className={`flex w-[68px] shrink-0 flex-col items-center justify-center rounded-md border px-2 py-2 ${look}`}>
+      <span className="flex items-center gap-1 text-lg font-semibold leading-none tabular">
+        {helped && <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />}{n}
+      </span>
+      <span className="mt-1 text-[11px] leading-none">{n === 1 ? 'answer' : 'answers'}</span>
+      <span className="sr-only">{helped ? ', one marked helpful' : ''}</span>
+    </div>
+  );
+}
+
+function TopicTag({ id, onClick, active = false }) {
+  if (!id || !TOPIC_LABEL[id]) return null;
+  const Icon = TOPIC_ICON[id] || MessageCircleQuestion;
+  const cls = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12.5px] ${active ? 'border-ink bg-ink text-surface' : 'border-rule text-ink-muted'}`;
+  const body = <><Icon className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />{TOPIC_LABEL[id]}</>;
+  return onClick
+    ? <button type="button" onClick={onClick} aria-pressed={active} className={`${cls} cursor-pointer hover:border-rule-strong`}>{body}</button>
+    : <span className={cls}>{body}</span>;
+}
+
+function QuestionBoard({ ready, library, state, setState, canAnswer, me, userId, onAsk, onDone }) {
+  const { query, topic, openId, sort = 'new' } = state;
   const set = (patch) => setState(s => ({ ...s, ...patch }));
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const results = library.filter(q =>
-    (!topic || q.tags?.topic === topic)
-    && words.every(w => `${q.question} ${q.answers.map(a => `${a.text} ${a.alumRole}`).join(' ')}`.toLowerCase().includes(w)));
-  const filtering = words.length > 0 || topic;
+  const helpfulCount = (q) => q.answers.filter(a => a.helpful).length;
 
-  // Opened from "Already answered": bring that question into view.
-  const listRef = useRef(null);
-  useEffect(() => {
-    if (!openId) return;
-    listRef.current?.querySelector(`[data-q="${CSS.escape(openId)}"] button`)?.focus();
-  }, [openId]);
+  const matches = library.filter(q =>
+    words.every(w => `${q.question} ${q.answers.map(a => `${a.text} ${a.alumRole}`).join(' ')}`.toLowerCase().includes(w)));
+  const counts = Object.fromEntries(TOPICS.map(t => [t.id, matches.filter(q => q.tags?.topic === t.id).length]));
+  let results = matches.filter(q => !topic || q.tags?.topic === topic);
+  if (sort === 'open') results = results.filter(q => q.answers.length === 0);
+  if (sort === 'helpful') {
+    results = results.filter(q => q.answers.length > 0)
+      .sort((a, b) => helpfulCount(b) - helpfulCount(a) || b.answers.length - a.answers.length);
+  }
 
-  if (ready && library.length === 0) {
+  const openQ = openId && library.find(q => q.id === openId);
+  if (openQ) {
     return (
-      <ChapEmpty
-        avatar="blue:scholar"
-        title="No answers to read yet"
-        action={<button type="button" onClick={() => onAsk('')} className="btn btn-primary"><MessageCircleQuestion className="w-4 h-4" /> <span>Ask a question</span></button>}
-      >
-        When alumni answer a question and the asker chose to share it, it shows up here for everyone.
-      </ChapEmpty>
+      <QuestionThread
+        q={openQ}
+        canAnswer={canAnswer && !openQ.sample && openQ.askerId !== userId && !openQ.answers.some(a => a.alumId === String(me?.id))}
+        me={me}
+        onBack={() => set({ openId: null })}
+        onDone={onDone}
+      />
     );
   }
 
   return (
-    <section className="space-y-5">
-      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-        <div>
-          <label htmlFor="answers-search" className="label">Search answers</label>
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 w-5 h-5 -translate-y-1/2 text-ink-faint" strokeWidth={1.75} aria-hidden="true" />
-            <input id="answers-search" type="search" value={query} onChange={(e) => set({ query: e.target.value })} placeholder="A college, job, company or city" autoComplete="off" className="input pl-11" />
+    <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[240px] flex-1">
+            <label htmlFor="answers-search" className="sr-only">Search questions</label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 w-5 h-5 -translate-y-1/2 text-ink-faint" strokeWidth={1.75} aria-hidden="true" />
+              <input id="answers-search" type="search" value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search questions and answers" autoComplete="off" className="input pl-11" />
+            </div>
           </div>
-        </div>
-        <div>
-          <label htmlFor="answers-topic" className="label">Topic</label>
-          <select id="answers-topic" value={topic} onChange={(e) => set({ topic: e.target.value })} className="input cursor-pointer sm:w-auto">
-            <option value="">All topics</option>
-            {TOPICS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <p className="text-sm text-ink-muted" aria-live="polite">
-        {filtering ? `${plural(results.length, 'question')} match.` : `${plural(library.length, 'answered question')}.`}
-      </p>
-
-      {!ready ? (
-        <QuestionSkeletons label="Loading answers" />
-      ) : results.length === 0 ? (
-        <div className="blk cut p-6 max-w-xl space-y-3">
-          <p className="font-medium text-ink">Nothing matches that yet.</p>
-          <p className="text-ink-muted">Ask it, and we'll send it to a few alumni whose paths fit.</p>
-          <button type="button" onClick={() => onAsk(query.trim())} className="btn btn-primary btn-sm">
-            <MessageCircleQuestion className="w-4 h-4" /> <span>Ask this question</span>
+          <button type="button" onClick={() => onAsk(query.trim())} className="btn btn-primary">
+            <MessageCircleQuestion className="w-4 h-4" aria-hidden="true" /> <span>Ask a question</span>
           </button>
         </div>
-      ) : (
-        <ul ref={listRef} className="space-y-4">
-          {results.map(q => (
-            <LibraryItem
-              key={q.id}
-              q={q}
-              open={openId === q.id}
-              onToggle={() => set({ openId: openId === q.id ? null : q.id })}
-              canAnswer={canAnswer && !q.sample && q.askerId !== userId && !q.answers.some(a => a.alumId === String(me?.id))}
-              me={me}
-              onDone={onDone}
-            />
-          ))}
-        </ul>
-      )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule">
+          <div role="group" aria-label="Sort questions" className="flex gap-1">
+            {SORTS.map(s => (
+              <button
+                key={s.value}
+                type="button"
+                aria-pressed={sort === s.value}
+                onClick={() => set({ sort: s.value })}
+                className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm font-medium ${sort === s.value ? 'border-westlake-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <p className="pb-2 text-sm text-ink-muted" aria-live="polite">{plural(results.length, 'question')}</p>
+        </div>
+
+        {!ready ? (
+          <QuestionSkeletons label="Loading questions" />
+        ) : library.length === 0 ? (
+          <ChapEmpty
+            avatar="blue:scholar"
+            title="No questions yet"
+            action={<button type="button" onClick={() => onAsk('')} className="btn btn-primary"><MessageCircleQuestion className="w-4 h-4" /> <span>Ask the first one</span></button>}
+          >
+            Questions show up here when the asker chooses to share them, along with the answers alumni give.
+          </ChapEmpty>
+        ) : results.length === 0 ? (
+          <div className="card-pro p-6 max-w-xl space-y-3">
+            <p className="font-medium text-ink">{sort === 'open' ? 'Every question here has an answer.' : 'Nothing matches that yet.'}</p>
+            <p className="text-ink-muted">Ask it, and we'll send it to a few alumni whose paths fit.</p>
+            <button type="button" onClick={() => onAsk(query.trim())} className="btn btn-primary btn-sm">
+              <MessageCircleQuestion className="w-4 h-4" /> <span>Ask this question</span>
+            </button>
+          </div>
+        ) : (
+          <ul className="card-pro divide-y divide-rule overflow-hidden">
+            {results.map(q => {
+              const top = q.answers.find(a => a.helpful) || q.answers[0];
+              const hints = TAG_KEYS.map(k => q.tags?.[k] && tagLabel(k, q.tags[k])).filter(Boolean);
+              return (
+                <li key={q.id} data-q={q.id} className="flex gap-4 p-4 sm:p-5">
+                  <AnswerCount q={q} />
+                  <div className="min-w-0 flex-1">
+                    <button type="button" onClick={() => set({ openId: q.id })} className="cursor-pointer text-left text-[16.5px] font-semibold leading-snug text-ink underline-offset-4 hover:underline">
+                      {q.question}
+                    </button>
+                    {top && (
+                      <p className="mt-1.5 text-sm text-ink-muted line-clamp-2">
+                        <span className="font-medium text-ink">{first(top.alumName)}:</span> {top.text}
+                      </p>
+                    )}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                      <TopicTag id={q.tags?.topic} />
+                      {hints.map(h => <span key={h} className="rounded-full bg-sunken px-2.5 py-0.5 text-[12.5px] text-ink-muted">{h}</span>)}
+                      <span className="ml-auto text-[12.5px] text-ink-faint">
+                        {q.askerLabel} · {when(q.createdAt)}
+                        {q.sample && <span className="ml-2 rounded border border-rule px-1.5 text-ink-muted">Example</span>}
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <aside className="space-y-6 lg:sticky lg:top-24">
+        <nav aria-label="Topics">
+          <h3 className="mb-2 text-sm font-semibold text-ink">Topics</h3>
+          <ul className="space-y-0.5">
+            <li>
+              <button type="button" onClick={() => set({ topic: '' })} aria-pressed={!topic} className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm ${!topic ? 'bg-sunken font-semibold text-ink' : 'text-ink-muted hover:bg-sunken'}`}>
+                <MessageCircleQuestion className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /><span className="flex-1">All questions</span><span className="tabular text-ink-faint">{matches.length}</span>
+              </button>
+            </li>
+            {TOPICS.map(t => {
+              const Icon = TOPIC_ICON[t.id] || MessageCircleQuestion;
+              const on = topic === t.id;
+              return (
+                <li key={t.id}>
+                  <button type="button" onClick={() => set({ topic: on ? '' : t.id })} aria-pressed={on} className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm ${on ? 'bg-sunken font-semibold text-ink' : 'text-ink-muted hover:bg-sunken'}`}>
+                    <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /><span className="flex-1">{t.label}</span><span className="tabular text-ink-faint">{counts[t.id]}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+        <div className="card-pro p-4 text-sm text-ink-muted">
+          <h3 className="mb-1.5 font-semibold text-ink">Who answers</h3>
+          <p>Each question goes to three alumni whose college, company, field or city fits. If nobody answers in three days, two more get it.</p>
+          <p className="mt-2">Nobody is sent more than three questions a week, so no one alum ends up with all of them. Alumni can answer anything on the board too.</p>
+        </div>
+      </aside>
     </section>
   );
 }
 
-function LibraryItem({ q, open, onToggle, canAnswer, me, onDone }) {
-  const panelId = `qa-${q.id}`;
-  const top = q.answers.find(a => a.helpful) || q.answers[0];
+function QuestionThread({ q, canAnswer, me, onBack, onDone }) {
+  const answers = [...q.answers].sort((a, b) => (b.helpful ? 1 : 0) - (a.helpful ? 1 : 0));
+  const hints = TAG_KEYS.map(k => q.tags?.[k] && tagLabel(k, q.tags[k])).filter(Boolean);
+  const backRef = useRef(null);
+  useEffect(() => { backRef.current?.focus(); }, []);
   return (
-    <li data-q={q.id} className="blk cut">
-      <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={panelId} className="flex w-full items-start gap-3 p-5 text-left cursor-pointer">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs text-ink-faint">
-            {q.askerLabel}{q.tags?.topic && ` · ${TOPIC_LABEL[q.tags.topic]}`} · {plural(q.answers.length, 'answer')}
-            {q.sample && <span className="ml-2 inline-block border border-rule px-1.5 text-ink-muted">Example</span>}
-          </p>
-          <p className="mt-1 font-medium text-ink">{q.question}</p>
-          {!open && top && (
-            <p className="mt-2 text-sm text-ink-muted line-clamp-2">
-              <span className="font-semibold text-ink">{first(top.alumName)}:</span> {top.text}
-            </p>
-          )}
-        </div>
-        <ChevronDown className={`mt-1 w-5 h-5 shrink-0 text-ink-muted transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+    <section className="max-w-3xl space-y-5">
+      <button ref={backRef} type="button" onClick={onBack} className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink">
+        <ArrowLeft className="w-4 h-4" aria-hidden="true" /> All questions
       </button>
-      {open && (
-        <div id={panelId} className="border-t border-rule px-5 pb-5 pt-4 space-y-5">
-          <ul className="space-y-5">
-            {q.answers.map(a => (
-              <li key={a.alumId}>
-                <AnswerBody a={a}>
-                  {a.helpful && <p className="mt-2 flex items-center gap-1.5 text-sm text-good"><ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" /> The asker found this helpful</p>}
-                </AnswerBody>
-              </li>
-            ))}
-          </ul>
-          {canAnswer && (
-            <div className="border-t border-rule pt-4">
-              <p className="text-sm font-semibold text-ink">Add your answer</p>
-              <AnswerForm q={q} me={me} onDone={onDone} compact />
-            </div>
-          )}
+      <header className="border-b border-rule pb-5">
+        <h3 className="font-sans text-2xl font-semibold leading-snug tracking-normal text-ink">{q.question}</h3>
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <TopicTag id={q.tags?.topic} />
+          {hints.map(h => <span key={h} className="rounded-full bg-sunken px-2.5 py-0.5 text-[12.5px] text-ink-muted">{h}</span>)}
+          <span className="text-[12.5px] text-ink-faint">Asked by a {q.askerLabel.replace(/^Class/, 'class')} · {when(q.createdAt)}</span>
+        </div>
+      </header>
+
+      <h4 className="text-sm font-semibold text-ink">{answers.length ? plural(answers.length, 'answer') : 'No answers yet'}</h4>
+      {answers.length === 0 && <p className="text-ink-muted">It went to a few alumni whose paths fit. Answers show up here.</p>}
+      <ul className="space-y-4">
+        {answers.map(a => (
+          <li key={a.alumId} className={`card-pro p-5 ${a.helpful ? 'border-good!' : ''}`}>
+            {a.helpful && (
+              <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-good">
+                <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" /> The asker found this helpful
+              </p>
+            )}
+            <AnswerBody a={a} />
+          </li>
+        ))}
+      </ul>
+      {canAnswer && (
+        <div className="card-pro p-5">
+          <p className="text-sm font-semibold text-ink">Your answer</p>
+          <AnswerForm q={q} me={me} onDone={onDone} compact />
         </div>
       )}
-    </li>
+    </section>
   );
 }
 
@@ -635,8 +763,12 @@ function Inbox({ ready, inbox, me, candidates, answeredByMe, onDone }) {
   const done = inbox.filter(q => doneAtStart.has(q.id));
 
   const pass = async (q) => {
-    await passQuestion(q.id, me?.id, candidates);
-    setNote('Passed on. It went to another Chap.');
+    try {
+      await passQuestion(q.id, me?.id, candidates);
+      setNote('Passed on. It went to another Chap.');
+    } catch (err) {
+      setNote(`Couldn't pass it on: ${err.message}`);
+    }
     onDone();
   };
 
@@ -702,7 +834,11 @@ function InboxItem({ q, me, onDone, onPass }) {
             </p>
             <p className="mt-1 text-ink whitespace-pre-line">{existing.text}</p>
             {existing.helpful && <p className="mt-2 flex items-center gap-1.5 text-good"><ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" /> They marked your answer as helpful.</p>}
-            {connected && <p className="mt-2 text-good">They'd like to connect. Their email: {q.askerEmail || 'not on file'}.</p>}
+            {connected && (
+              <RevealedContact fn="asker_contact" args={{ p_question: q.id }} fallback={q.askerEmail}>
+                {({ contact }) => <p className="mt-2 text-good">They'd like to connect. Reach them at {contact || 'the contact on their profile'}.</p>}
+              </RevealedContact>
+            )}
           </motion.div>
         ) : (
           <motion.div key="form" variants={fadeUp} initial="hidden" animate="show" exit="exit">
@@ -718,12 +854,20 @@ function AnswerForm({ q, me, onDone, onPass, compact = false }) {
   const [text, setText] = useState('');
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   const send = async (e) => {
     e.preventDefault();
     if (!text.trim()) return;
     setBusy(true);
-    await answerQuestion(q.id, { alum: me, text, openToConnect: open });
+    setError('');
+    try {
+      await answerQuestion(q.id, { alum: me, text, openToConnect: open });
+    } catch (err) {
+      setError(`Couldn't send your answer: ${err.message}`);
+      setBusy(false);
+      return;
+    }
     setBusy(false);
     onDone();
   };
@@ -731,6 +875,7 @@ function AnswerForm({ q, me, onDone, onPass, compact = false }) {
   const id = `ans-${q.id}`;
   return (
     <form onSubmit={send} className="mt-3 space-y-3">
+      {error && <p role="alert" className="text-sm font-medium text-bad">{error}</p>}
       <label htmlFor={id} className="sr-only">Your answer</label>
       <textarea
         id={id}

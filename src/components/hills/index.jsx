@@ -3,6 +3,8 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ease } from '../../lib/motion';
 import ART from '../../art/hillsArt';
 import { breezeWanted, breezyMarkup, useBreeze } from './breeze';
+import { Link } from 'react-router-dom';
+import { LEGAL } from '../../legal/legalConfig';
 import { DuskSky } from './motifs';
 
 /**
@@ -142,7 +144,7 @@ export function RidgeDivider({ className = '' }) {
 // a narrower page (Match, Directory) as well as the dashboard. `navClear` adds
 // a strip of the ground's navy under the meadow on phones, as tall as the fixed
 // bottom nav, so the nav doesn't cover the flowers.
-export function HillsFooter({ note = 'ChapConnect is the alumni network for Westlake High School, Eanes ISD.', inner = 'max-w-[1400px] px-4 sm:px-6 lg:px-10', navClear = false }) {
+export function HillsFooter({ note = LEGAL.affiliated ? 'ChapConnect is the alumni network for Westlake High School, Eanes ISD.' : 'ChapConnect is an independent network for Westlake High School alumni and students.', inner = 'max-w-[1400px] px-4 sm:px-6 lg:px-10', navClear = false }) {
   return (
     <footer className="mt-auto">
       <div className={`${inner} mx-auto pt-10 pb-6 flex flex-wrap items-center justify-between gap-5`}>
@@ -150,7 +152,13 @@ export function HillsFooter({ note = 'ChapConnect is the alumni network for West
           <div className="cast text-[20px] leading-tight">WESTLAKE HIGH SCHOOL</div>
           <div className="cast text-[13px] tracking-[.14em]">FOUNDED 1969</div>
         </div>
-        <p className="m-0 max-w-md text-sm text-ink-muted">{note}</p>
+        <div className="max-w-md text-sm text-ink-muted">
+          <p className="m-0">{note}</p>
+          <p className="m-0 mt-2 flex gap-4">
+            <Link to="/privacy" className="underline underline-offset-2 hover:text-ink">Privacy Policy</Link>
+            <Link to="/terms" className="underline underline-offset-2 hover:text-ink">Terms of Service</Link>
+          </p>
+        </div>
       </div>
       <div className="relative pt-10 sm:pt-12">
         <DuskSky className="absolute inset-0" />

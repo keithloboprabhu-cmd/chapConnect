@@ -33,12 +33,11 @@ def skyline(G=522):
     ridges, its bases running down behind the fourth ridge. The buildings line
     up the way they do from the Pennybacker Bridge, looking south-east: to the
     north the UT Tower on its Main Building and the Capitol (framed by the
-    arch), then downtown: the Waterline (the tallest: a sloped lower block, a
-    narrow waist with V struts, a pixelated upper block, and a crown of V fins
-    under an overhanging cap), the Frost Bank Tower (pyramid crown, with the
-    round Frost logos that make the owl's eyes), Sixth and Guadalupe (a
-    screened box for a crown), the Austonian (an ellipse, with a crown that
-    dips), One Congress Plaza at 111 Congress (the stepped triangle), 360
+    arch), then downtown: the Waterline (the tallest: three stacked blocks
+    joined by see-through bands of V columns, under a thin roof slab), the
+    Frost Bank Tower (pyramid crown, with the round Frost logos that make the
+    owl's eyes), Sixth and Guadalupe (stacked blocks, a west shoulder and a
+    glass parapet), the Austonian (an ellipse, with a crown that bows up), One Congress Plaza at 111 Congress (the stepped triangle), 360
     Condominiums (a stepped glass crown and spire), the Independent (the
     "Jenga") and Block 185 (the sail). A moonlight tower stands against the
     sun. Plain blocks fill in between, each lower than its neighbours' crowns
@@ -89,23 +88,26 @@ def skyline(G=522):
     for x in (715.3, 717.5, 719.65, 721.8, 724):
         light(x, x + .75, 455.6, 461.4)
     lights.append('<path d="M720 436.8C722.9 437.6 725.2 442.6 725.2 450H722.9C722.9 444 721.8 439.2 720 436.8Z"/>')
-    # the Waterline, the tallest: a lower block whose west side slopes in, a
-    # narrow waist where V struts carry the upper block, the pixelated
-    # residential block, then a crown of V fins under a flat cap that
-    # overhangs it
-    add([(760, G), (769, 400.5), (795, 400.5), (795, G)])
-    add(rect(777, 789, 394.5, 401))
-    add([(773, 395.5), (772, 319.5), (794, 319.5), (794, 395.5)])
-    add(rect(772, 794, 306.8, 320))
-    add(rect(769.8, 795.7, 303.6, 307.2))
-    lights.append(f'<path d="M773.4 395.2L775.2 400.7L777 395.2M789 395.2L791.4 400.7L793.7 395.2" '
-                  f'fill="none" stroke="{CITY}" stroke-width=".9"/>')
-    lights.append(f'<path d="M772.6 307.6L775.7 319.4L779.3 307.6L783 319.4L786.7 307.6L790.3 319.4L793.4 307.6" '
-                  f'fill="none" stroke="{CITY_HI}" stroke-width=".9"/>')
-    # balconies and glass in a loose checker: the "pixels"
-    for row, y in enumerate(range(324, 392, 6)):
-        for col in ((0, 3, 5), (1, 4, 6), (2, 5), (0, 3, 6))[row % 4]:
-            light(774.6 + col * 2.75, 775.9 + col * 2.75, y, y + 1.7)
+    # the Waterline, the tallest (1,025 ft): three stacked blocks. A full-width
+    # office block whose west edge leans in as it rises, a see-through band of
+    # V megacolumns, a residential shaft about four-fifths as wide that steps
+    # in more on the lake side, another V band for the crown, and a thin roof
+    # slab with a slight tilt. Faint floor bands give it its striated look.
+    add([(760, G), (766, 402.5), (795, 402.5), (795, G)])
+    add(rect(771, 774, 394, 403))
+    add(rect(784, 787, 394, 403))
+    add(rect(769, 791.5, 322, 394.5))
+    add(rect(769, 770.8, 307.5, 322.5))
+    add(rect(789.7, 791.5, 307.5, 322.5))
+    add([(767.5, 308), (767.5, 305.6), (793, 304.4), (793, 308)])
+    lights.append(f'<path d="M767 402.2L772.5 394.4L778.5 402.2L785.5 394.4L791.5 402.2" '
+                  f'fill="none" stroke="{CITY}" stroke-width="1.1"/>')
+    lights.append(f'<path d="M770.6 308.2L775.4 321.8L780.2 308.2L785 321.8L789.8 308.2" '
+                  f'fill="none" stroke="{CITY}" stroke-width="1.1"/>')
+    for y in range(328, 392, 7):
+        light(770.5, 790, y, y + .6)
+    for y in range(410, 470, 8):
+        light(767.5 - (y - 402.5) * 6 / 119.5 + 2, 793.5, y, y + .6)
     # the Frost Bank Tower: notched shoulders, the pyramid crown with its two
     # "ears", a spire, and the round Frost logos that make the owl's eyes
     add(rect(802, 824, 431))
@@ -114,17 +116,22 @@ def skyline(G=522):
     add([(806, 416), (806, 408.5), (808.3, 402.5), (810.4, 407.5), (813, 394.5), (815.6, 407.5), (817.7, 402.5), (820, 408.5), (820, 416)])
     add(rect(812.5, 813.5, 384, 395.5))
     lights.append('<circle cx="809.6" cy="411.6" r="1.35"/><circle cx="816.4" cy="411.6" r="1.35"/>')
-    # Sixth and Guadalupe: a glass tower with a screened box for a crown
-    add(rect(832, 853, 352))
-    add(rect(834.8, 851.2, 334, 352.5))
-    for x in (836.9, 839.4, 841.9, 844.4, 846.9, 849.4):
-        light(x - .35, x + .35, 336.6, 350.4)
-    light(832, 853, 351.4, 352.3)
-    # the Austonian: an ellipse in plan, so its edges round off; a crown that
-    # dips in the middle, and a spire
+    # Sixth and Guadalupe (875 ft): stacked blocks. An office block, a terrace
+    # notch, then the taller, slightly wider residential block; a lower shoulder
+    # on the west side that stops about two-thirds up; a slim glass column up
+    # the east edge; a flat top with a glass parapet screen.
+    add(rect(827.5, 836, 404))
+    add(rect(836, 852, 421))
+    add(rect(834.5, 853.5, 340, 421.5))
+    add(rect(836.5, 851.5, 333.5, 340.5))
+    light(834.5, 853.5, 420.4, 421.6)
+    light(851.2, 852.3, 343, 470)
+    for x in (838.6, 841.6, 844.6, 847.6):
+        light(x - .35, x + .35, 335, 339)
+    # the Austonian (683 ft): an ellipse in plan, so its edges round off, and a
+    # slightly narrower glass crown whose top edge bows up. No spire.
     shapes.append(f'M862 {G}V376.5Q862 372 866.5 372H873.5Q878 372 878 376.5V{G}Z')
-    shapes.append('M863.6 372.6V360.8Q870 366.2 876.4 360.8V372.6Z')
-    add(rect(869.5, 870.5, 352, 364))
+    shapes.append('M863.6 372.6V363.6Q870 358.8 876.4 363.6V372.6Z')
     light(875.4, 876.3, 378, 470)
     # One Congress Plaza (111 Congress): nesting setbacks stepping up to a
     # flat top, the stepped triangle on Congress Avenue
@@ -146,7 +153,9 @@ def skyline(G=522):
     left, right = (951.5, 971.5), (956.5, 976.5)
     for (a, b), top, bottom in [(left, 438, G), (right, 414, 438.5), (left, 390, 414.5), (right, 366, 390.5)]:
         add(rect(a, b, top, bottom))
-    add(rect(960.5, 967.5, 362, 366.5))
+    add(rect(957.5, 975.5, 362, 366.5))
+    for x in (960, 963, 966, 969, 972):
+        light(x, x + .6, 362.6, 365.6)
     for y in (438, 414, 390):
         light(956.5, 971.5, y - .45, y + .45)
     # Block 185, the sail: sheer on its north side, its roof swelling down

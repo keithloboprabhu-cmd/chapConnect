@@ -59,6 +59,24 @@ create table if not exists public.chap_questions (
 create index if not exists chap_questions_asker_idx on public.chap_questions (asker_id);
 create index if not exists chap_questions_routed_idx on public.chap_questions using gin (routed_to);
 
+-- Emails to alumni about questions routed to them (see askChapStore.js,
+-- queueEmails). The app only queues rows: at most one per alum per day, with
+-- later questions that day folded into the same row. A scheduled server-side
+-- job (e.g. a Supabase Edge Function on a cron, with an email provider such as
+-- Resend or Postmark) sends rows where sent_at is null and stamps sent_at.
+-- Nothing sends these yet.
+create table if not exists public.email_outbox (
+  id text primary key,
+  to_email text not null,
+  alum_id text not null,
+  subject text not null,
+  body text not null,
+  items jsonb not null default '[]',
+  created_at timestamptz default now(),
+  sent_at timestamptz
+);
+create index if not exists email_outbox_unsent_idx on public.email_outbox (created_at) where sent_at is null;
+
 -- PRIVACY NOTE: the app hides asker_email and alum contact details in the UI
 -- until both sides agree to connect, but anything the anon key can select is
 -- readable by a determined user. Before real students use this, move

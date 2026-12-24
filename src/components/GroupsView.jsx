@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { fadeOnly, fadeUp, slide } from '../lib/motion';
 import { Sticker } from './hills';
 import { Pennant } from './hills/motifs';
 import { INDUSTRIES } from '../utils/smartSearch';
 import { ArrowLeft, Check, MessageSquare, Plus, Search, Trash2, Users } from 'lucide-react';
-import ChapAvatar from './ChapAvatar';
 import ClassBadge from './ClassBadge';
 import ChapEmpty from './ChapEmpty';
 import MemberProfile from './MemberProfile';
@@ -13,6 +12,10 @@ import DiamondBurst from './motion/DiamondBurst';
 import SegmentedControl from './ui/SegmentedControl';
 import { GROUP_TYPES, TYPE_LABEL, buildGroups, groupMembers } from '../utils/affinityGroups';
 import { extractAlumProfile } from '../utils/alumniMatchingEngine';
+import { groupIcon, groupShapePath } from '../utils/groupIcons';
+import InitialsAvatar from './InitialsAvatar';
+import { ShapeIcon } from './PlaceIcon';
+import CollegeLogo from './CollegeLogo';
 import { addGroupPost, deleteGroupPost, groupPosts, initGroupPosts, postCounts } from '../utils/groupPostsStore';
 
 // Groups are mostly a way to find Chaps who share something: a city, a
@@ -233,6 +236,21 @@ function GroupList({ dir, variants, groups, fits, joined, counts, returnTo, filt
   );
 }
 
+// The group's icon on a small tile. A single college shows its own logo as
+// the tile; a city shows its state's outline and a region a map of its states.
+function GroupIcon({ group, size = 'md' }) {
+  const px = size === 'lg' ? 48 : 40;
+  if (group.type === 'college' && group.kind === 'found') return <CollegeLogo name={group.name} size={px} className="rounded-md" />;
+  const shape = groupShapePath(group);
+  return (
+    <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-md border border-rule bg-sunken text-ink-muted" style={{ width: px, height: px }}>
+      {shape
+        ? <ShapeIcon d={shape} size={Math.round(px * 0.7)} strokeWidth={1.2} />
+        : createElement(groupIcon(group), { className: size === 'lg' ? 'h-6 w-6' : 'h-5 w-5', strokeWidth: 1.6 })}
+    </span>
+  );
+}
+
 function GroupGrid({ items, joined, counts, showType, onOpen }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -242,18 +260,21 @@ function GroupGrid({ items, joined, counts, showType, onOpen }) {
         const facts = g.kind === 'found' && g.type === 'college' ? collegeFacts(g.members) : '';
         return (
           <li key={g.id}>
-            <button type="button" data-group={g.id} onClick={() => onOpen(g.id)} className="lift flex h-full w-full flex-col items-start gap-2 blk cut p-5 text-left cursor-pointer">
-              {showType && <span className="text-[13px] font-semibold text-ink-muted">{TYPE_LABEL[g.type]}</span>}
-              <span className="flex w-full items-start justify-between gap-3">
-                <span className="font-semibold text-ink">{g.name}</span>
+            <button type="button" data-group={g.id} onClick={() => onOpen(g.id)} className="card-pro flex h-full w-full flex-col items-start gap-2 p-5 text-left cursor-pointer">
+              <span className="flex w-full items-start gap-3">
+                <GroupIcon group={g} />
+                <span className="min-w-0 flex-1">
+                  {showType && <span className="block text-[13px] font-semibold text-ink-muted">{TYPE_LABEL[g.type]}</span>}
+                  <span className="block font-semibold text-ink">{g.name}</span>
+                </span>
                 {isIn && <span className="shrink-0 text-xs font-medium text-action-text">Joined</span>}
               </span>
               <span className="text-sm text-ink-muted">{facts || g.blurb}</span>
               <span className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1.5">
                 {g.members.length > 0 && (
-                  <span className="avatar-stack flex -space-x-2" aria-hidden="true">
+                  <span className="flex -space-x-1" aria-hidden="true">
                     {g.members.slice(0, 4).map((m, i) => (
-                      <ChapAvatar key={m.candidate.id || i} avatar={m.candidate.avatar} seed={m.candidate.id || m.candidate.name} size={26} className="border-2 border-surface" />
+                      <InitialsAvatar key={m.candidate.id || i} name={m.candidate.name} seed={m.candidate.id || m.candidate.name} size={26} className="ring-2 ring-[var(--surface)] text-[10px]!" />
                     ))}
                   </span>
                 )}
@@ -295,7 +316,7 @@ function GroupDetail({ dir, variants, open, isIn, canJoin, author, posts, onPost
       </button>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 max-w-2xl">
-          <h2 ref={headingRef} tabIndex={-1} className="font-heading text-3xl text-ink outline-none">{open.name}</h2>
+          <h2 ref={headingRef} tabIndex={-1} className="flex items-center gap-3 font-heading text-3xl text-ink outline-none"><GroupIcon group={open} size="lg" /><span>{open.name}</span></h2>
           <p className="mt-1 text-ink-muted">{open.blurb}</p>
         </div>
         {canJoin && (
@@ -355,14 +376,14 @@ function MemberList({ members, onMessage }) {
             const c = m.candidate;
             const work = [c.primaryCareer !== 'Professional' && c.primaryCareer, c.company].filter(Boolean).join(' at ') || c.primarySchool;
             return (
-              <li key={c.id || i} className="flex items-center gap-3 blk cut p-3">
+              <li key={c.id || i} className="card-pro flex items-center gap-3 p-3">
                 <button
                   type="button"
                   onClick={() => setViewing(m)}
                   aria-haspopup="dialog"
                   className="group flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
                 >
-                  <ChapAvatar avatar={c.avatar} seed={c.id || c.name} size={40} className="border border-rule" />
+                  <InitialsAvatar name={c.name} seed={c.id || c.name} size={40} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 font-semibold text-ink"><span className="truncate underline-offset-4 decoration-2 group-hover:underline">{c.name}</span><ClassBadge year={c.gradYear} /></span>
                     <span className="block truncate text-sm text-ink-muted">{work}</span>
@@ -462,9 +483,9 @@ function GroupBoard({ group, posts, canPost, canJoin, author, onChange }) {
             {posts.map(p => {
               const mine = !!author.id && p.authorId === String(author.id);
               return (
-                <motion.li key={p.id} variants={fadeUp} initial="hidden" animate="show" exit="exit" className="blk cut p-4">
+                <motion.li key={p.id} variants={fadeUp} initial="hidden" animate="show" exit="exit" className="card-pro p-4">
                   <div className="flex items-start gap-3">
-                    <ChapAvatar avatar={p.authorAvatar} seed={p.authorId || p.authorName} size={36} className="border border-rule" />
+                    <InitialsAvatar name={p.authorName} seed={p.authorId || p.authorName} size={36} />
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="font-semibold text-ink">{p.authorName}</span>

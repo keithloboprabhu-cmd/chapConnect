@@ -477,6 +477,18 @@
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes chip-pop { 0% { scale: 0.94; } 60% { scale: 1.04; } 100% { scale: 1; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Onboarding road (ChapRoad): the Chap stands still, or cycles its three leg
+   frames while it runs. Each frame shows for a third of the cycle. */
+.chap-step .f { visibility: hidden; }
+.chap-step .f0 { visibility: visible; }
+.chap-step.is-running .f { animation: chap-leg 0.27s steps(1, end) infinite; }
+.chap-step.is-running .f1 { animation-delay: -0.18s; }
+.chap-step.is-running .f2 { animation-delay: -0.09s; }
+@keyframes chap-leg {
+  0% { visibility: visible; }
+  33.333%, 100% { visibility: hidden; }
+}
 /* The one authored moment: a rule draws itself across the peak. */
 @keyframes rule-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes skeleton-sweep { to { transform: translateX(100%); } }
@@ -639,21 +651,13 @@ h1, h2, h3, h4, h5, h6 {
   cursor: none;
 }
 
-/* Intro overlay. Deterministic CSS timeline, and pointer-events:none from the
-   first frame, so a stalled animation or a failed unmount can never trap the
-   user behind it. */
-.intro-splash {
-  pointer-events: none;
-  animation: intro-out 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
+/* Intro overlay. pointer-events:none from the first frame, so a stalled
+   animation or a failed unmount can never trap the user behind it. Its fade
+   runs in RunningChap, on the same clock as the Chap's run. */
+.intro-splash { pointer-events: none; }
 .intro-word { animation: intro-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .intro-tag { animation: fade-in 0.4s ease 0.6s both; }
 
-/* Holds until the running Chap (RunningChap, done by 2.0s) has crossed. */
-@keyframes intro-out {
-  0%, 80%  { opacity: 1; }
-  100%     { opacity: 0; visibility: hidden; }
-}
 @keyframes intro-rise {
   from { opacity: 0; transform: translateY(14px); }
   to   { opacity: 1; transform: none; }
@@ -1007,6 +1011,19 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 .blk-navy { background: var(--color-hills-navy); color: var(--color-hills-paper); }
 .dark .blk-navy { background: #1B2B54; }
 .cross-note { background: var(--note); border-left: 3px solid var(--color-westlake-red); }
+/* Chap cards: a plain bordered card with a quiet lift on hover, so the
+   people read before the decoration does. */
+.card-pro { background: var(--surface); position: relative; min-width: 0; border: 1px solid var(--rule); border-radius: 8px; transition: border-color .2s ease, box-shadow .2s ease; }
+.card-pro:hover { border-color: var(--rule-strong); box-shadow: 0 10px 24px -16px rgb(0 0 0 / .45); }
+/* Inside plain cards: buttons are flat outlines (no offset shadow or press
+   jump), and the "what you share" note is a quiet line, not a coloured box. */
+.card-pro .btn, .card-pro .btn:hover:not(:disabled), .card-pro .btn:active:not(:disabled) {
+  box-shadow: none; translate: none; border-width: 1px; border-radius: 6px; font-weight: 600; }
+.card-pro .btn-secondary { border-color: var(--rule-strong); background: transparent; }
+.card-pro .btn-secondary:hover:not(:disabled) { background: var(--sunken); border-color: var(--ink-muted); }
+.card-pro .cross-note { background: none; border-left: 0; padding: 0; font-size: 14px; line-height: 1.45; color: var(--ink-muted); }
+.card-pro .cross-note svg { margin-top: .4em; }
+.card-foot { margin-top: auto; border-top: 1px solid var(--rule); padding: 12px 20px; }
 .plaque { background: #E6DAC0; border: 1px solid #BFA97C; box-shadow: inset 0 -3px 0 #CDBB93; }
 .cast { font-family: var(--font-wordmark); letter-spacing: .06em; color: #6B5A3A; text-shadow: 0 1px 0 #FBF7EE, 0 -1px 0 #9C8A64; }
 .grain { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; opacity: .16;
@@ -1025,9 +1042,7 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 /* Bluebonnets sway around the foot of the stem (see hills/breeze.js). */
 .bb { transform-box: fill-box; transform-origin: 50% 100%; }
 
-@keyframes stop-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-5px) scale(1.12); } }
 /* A diamond turned a quarter looks the same, so it can spin and land still. */
-@keyframes stop-hop-spin { 0% { transform: none; } 45% { transform: translateY(-5px) rotate(45deg) scale(1.12); } 100% { transform: rotate(90deg); } }
 @keyframes icon-hop { 0%, 100% { translate: 0 0; } 40% { translate: 0 -3px; } }
 
 /* Sticker buttons rise off their edge a touch before you press them, then
@@ -1046,10 +1061,6 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 
   /* Chap cards: pointing at one walks its trail, stop by stop. A shared
      diamond turns as it hops and the class patch tips, as if tapped. */
-  .chap-card:hover .trail-stop > svg { animation: stop-hop .42s var(--ease-out) calc(var(--i, 0) * 90ms) both; }
-  .chap-card:hover .trail-stop > .trail-diamond { animation-name: stop-hop-spin; }
-  .trail-patch { transition: rotate .35s var(--ease-out), translate .35s var(--ease-out); }
-  .chap-card:hover .trail-patch { rotate: -6deg; translate: 0 -2px; }
 
   /* Cards you can open: a varsity stripe runs along the foot. */
   :is(.blk.lift, .blk.stripe-hover)::after {
@@ -1114,22 +1125,29 @@ table, .tabular { font-variant-numeric: tabular-nums; }
    in the open sky right of the headline. On narrower screens, where the
    headline fills the sky, they are left out. The hawks are left out at every
    size on the intro splash (its centred wordmark runs into them on wide
-   screens) and on Home, where the Westlake photo fills that sky. */
+   screens) and on Home. */
 .birds-clear .hawk, .birds-clear .skyline, .hawks-off .hawk { display: none; }
 @media (min-width: 1024px) {
   .birds-clear .hawk, .birds-clear .skyline { display: inline; }
   .birds-clear.hawks-off .hawk { display: none; }
 }
+/* Home's hero from 1024px: the poster is width-scaled on the hero's bottom
+   edge, so its first sky band sits 344/1440 = 23.89vw above that edge. The
+   buttons sit beside the words, so the subline is the last line, and the
+   hero grows below it by that much plus 50px: the band lands 50px under the
+   subline. Above the poster the hero's own colour is the same pale sky. */
+@media (min-width: 1024px) {
+  .home-hero { min-height: 600px; padding-bottom: calc(23.89vw + 50px); }
+  .home-hero .hero-poster > svg { top: auto; height: auto; aspect-ratio: 1440 / 680; }
+}
 /* Home's hero below 1024px: the words come first and the poster sits under
    them, its sky running up behind the words, so the whole skyline shows and
    its tallest tower tops out 20px under the buttons. The poster is
    max(380px, 50vw) tall, which at these widths scales it to its height, and
-   the Waterline's cap sits 48.5% of the way down it. The faded sign photo
-   sits top right, behind the words, held back so the text stays calm. */
+   the Waterline's cap sits 48.5% of the way down it. */
 @media (max-width: 1023.98px) {
   .home-hero { --poster-h: max(380px, 50vw); padding-bottom: calc(var(--poster-h) * .515 + 20px); }
   .home-hero .hero-poster { height: var(--poster-h); }
-  .hero-photo { position: absolute; top: 0; right: 0; width: min(78vw, 560px); height: auto; opacity: .55; pointer-events: none; user-select: none; }
 }
 
 /* `.wall` lays its blocks out as a flex column, which also overrode the
@@ -1162,3 +1180,13 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 .dark .group-chip { border-color: #E9DFC8; color: #E9DFC8; box-shadow: 3px 3px 0 #E9DFC8; background: transparent; }
 .dark .group-chip[aria-pressed="true"] { background: #E9DFC8; color: #102047; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .group-chip { transition: none; } }
+
+/* Privacy Policy and Terms: long-form reading. */
+.legal-doc h2 { margin: 2.25rem 0 .6rem; font-family: var(--font-heading); font-size: 1.5rem; line-height: 1.2; color: var(--ink); }
+.legal-doc h3 { margin: 1.25rem 0 .4rem; font-size: 1rem; font-weight: 700; color: var(--ink); }
+.legal-doc p, .legal-doc li { color: var(--ink); line-height: 1.65; }
+.legal-doc p + p { margin-top: .75rem; }
+.legal-doc ul { margin: .5rem 0 0; padding-left: 1.25rem; list-style: disc; }
+.legal-doc li + li { margin-top: .45rem; }
+.legal-doc a { color: var(--action-text, currentColor); text-decoration: underline; text-underline-offset: 3px; }
+

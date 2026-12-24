@@ -76,20 +76,20 @@ export default function SimilarChaps({ matches = [], onMessage, onView, onSeeAll
                 initial={reduce ? false : 'hidden'}
                 whileInView="show"
                 viewport={{ once: true, amount: 0.2 }}
-                className="chap-card blk cut flex flex-col overflow-hidden pb-5"
+                className="chap-card card-pro flex flex-col overflow-hidden"
               >
                 <ChapTrailHeader candidate={c} threads={m.threads || []} onOpen={onView ? () => onView(m) : undefined} />
-                <div className="px-5 mt-3 flex flex-1 flex-col gap-3">
-                  {verdict && (
-                    <p className="cross-note m-0 flex items-start gap-2.5 px-3 py-2.5 text-[15px] text-ink">
-                      <Diamond className="mt-1.5" />
-                      <span className="min-w-0">{verdict}</span>
-                    </p>
-                  )}
+                {verdict && (
+                  <p className="cross-note m-0 mx-5 mt-3 flex items-start gap-2">
+                    <Diamond />
+                    <span className="min-w-0">{verdict}</span>
+                  </p>
+                )}
+                <div className="card-foot mt-5">
                   <button
                     type="button"
                     onClick={() => onMessage(m)}
-                    className="btn btn-secondary mt-auto self-start"
+                    className="btn btn-secondary btn-sm w-full justify-center"
                   >
                     <Mail className="w-4 h-4" strokeWidth={1.75} />
                     <span>Message {c.name.split(' ')[0]}</span>

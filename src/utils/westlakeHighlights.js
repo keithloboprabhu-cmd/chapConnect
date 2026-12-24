@@ -43,7 +43,7 @@ export const ACTIVITY_GROUPS = [
 export const CLASS_GROUPS = [
   {
     label: 'Classes',
-    placeholder: 'e.g. Biology',
+    placeholder: 'e.g. AP Calculus BC',
     items: az(['Anatomy', 'Architecture', 'Art', 'Biology', 'Business', 'Chemistry', 'Chinese', 'Computer science',
       'Culinary arts', 'Dance', 'Economics', 'Engineering', 'English', 'Environmental science', 'French',
       'German', 'Government', 'Health science', 'History', 'Journalism', 'Latin', 'Math', 'Music',

@@ -6,7 +6,9 @@ import { ChapCardSkeleton } from '../components/ui/Skeleton';
 import RollingNumber from '../components/motion/RollingNumber';
 import SuccessCheck from '../components/motion/SuccessCheck';
 import SwapLabel from '../components/motion/SwapLabel';
-import { supabase, signOutToWelcome } from '../utils/supabaseClient';
+import { supabase, signOutToWelcome, usingSupabase, isAnonymousSession } from '../utils/supabaseClient';
+import RevealedContact from '../components/RevealedContact';
+import { LEGAL } from '../legal/legalConfig';
 import Autocomplete from '../components/Autocomplete';
 import { 
   Save, 
@@ -52,7 +54,7 @@ import { inCircle, circleLabel } from '../utils/circles';
 import OpenToPicker from '../components/OpenToPicker';
 import JobsEditor from '../components/JobsEditor';
 import WestlakeHighlights from '../components/WestlakeHighlights';
-import { toList, westlakeLine } from '../utils/westlakeHighlights';
+import { tagKey, toList, westlakeLine } from '../utils/westlakeHighlights';
 import StayingInTouch from '../components/StayingInTouch';
 import FilterMenu from '../components/ui/FilterMenu';
 import SegmentedControl from '../components/ui/SegmentedControl';
@@ -77,8 +79,8 @@ const PAGE = 30;
 // matchingEngine fills these in when a record has no school or career, so
 // they aren't real values to filter on.
 const PLACEHOLDER_VALUES = new Set(['University', 'Professional']);
-const NO_FILTERS = { q: '', college: '', company: '', gradYear: '', location: '', industry: '', major: '', circle: '' };
-import { isContactUnlocked, obscureEmail, recordReply, getMessagesBetween } from '../utils/messageRelayStore';
+const NO_FILTERS = { q: '', college: '', company: '', gradYear: '', location: '', industry: '', major: '', activity: '', circle: '' };
+import { isContactUnlocked, recordReply, getMessagesBetween } from '../utils/messageRelayStore';
 import ChapEmpty from '../components/ChapEmpty';
 
 export default function Dashboard({ session }) {
@@ -323,8 +325,8 @@ export default function Dashboard({ session }) {
   };
 
   const runAlumniMatching = async () => {
-    const targetProfile = getEffectiveProfile();
-    if (!targetProfile) return;
+    // With no profile yet, everyone still shows, just unranked.
+    const targetProfile = getEffectiveProfile() || {};
     setLoadingAlumniMatches(true);
     try {
       const results = await findAlumniMatches(targetProfile, { limit: MATCH_POOL });
@@ -338,8 +340,8 @@ export default function Dashboard({ session }) {
 
   useEffect(() => {
     let active = true;
-    const targetProfile = getEffectiveProfile();
-    if (targetProfile && alumniMatches.length === 0 && !loadingAlumniMatches) {
+    const targetProfile = getEffectiveProfile() || {};
+    if (alumniMatches.length === 0 && !loadingAlumniMatches) {
       findAlumniMatches(targetProfile, { limit: MATCH_POOL }).then(results => {
         if (active) setAlumniMatches(results);
       }).catch(err => {
@@ -544,12 +546,56 @@ export default function Dashboard({ session }) {
   // Plain sign-out: keeps the profile, just ends the session and returns to the
   // welcome screen so a different person can sign in.
   const handleLogOut = async () => {
-    if (!window.confirm('Log out of ChapConnect?')) return;
+    const anon = usingSupabase && isAnonymousSession(session);
+    const ask = anon
+      ? "You joined without Google, so this account lives only in this browser. If you log out, you won't be able to get back into it. Log out anyway?"
+      : 'Log out of ChapConnect?';
+    if (!window.confirm(ask)) return;
     await signOutToWelcome();
   };
 
-  const handleResetDevMode = async () => {
-    if (!window.confirm("Delete your profile and matches and start onboarding again? This can't be undone.")) return;
+  // "Get a copy" from the Privacy Policy: everything we hold about you as JSON.
+  const handleExportData = async () => {
+    let data;
+    if (usingSupabase) {
+      const res = await supabase.rpc('export_my_data');
+      if (res.error) { alert(`Couldn't prepare your data: ${res.error.message}`); return; }
+      data = res.data;
+    } else {
+      const parse = (v) => { try { return JSON.parse(v); } catch { return v; } };
+      data = {
+        exportedAt: new Date().toISOString(),
+        note: 'Offline mode: everything ChapConnect has saved in this browser.',
+        profile,
+        browserData: Object.fromEntries(Object.keys(localStorage).filter(k => k.startsWith('cc_')).map(k => [k, parse(localStorage.getItem(k))])),
+      };
+    }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'chapconnect-my-data.json' });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // "Delete" from the Privacy Policy. With the database, delete_my_account()
+  // removes the account and everything tied to it on the server.
+  const handleDeleteAccount = async () => {
+    const typed = window.prompt('This deletes your ChapConnect account, profile, messages, questions and group posts. Answers you gave to other Chaps stay up without your name. This can\'t be undone.\n\nType DELETE to confirm.');
+    if (typed?.trim().toUpperCase() !== 'DELETE') return;
+    if (!usingSupabase) { await handleResetDevMode({ confirmed: true }); return; }
+    setLoading(true);
+    const { error } = await supabase.rpc('delete_my_account');
+    if (error) {
+      setLoading(false);
+      alert(`Couldn't delete your account: ${error.message}. Email ${LEGAL.contactEmail} and we'll do it for you.`);
+      return;
+    }
+    await signOutToWelcome();
+  };
+
+  const handleResetDevMode = async ({ confirmed = false } = {}) => {
+    if (!confirmed && !window.confirm("Delete your profile and matches and start onboarding again? This can't be undone.")) return;
     
     setLoading(true);
     try {
@@ -674,6 +720,7 @@ export default function Dashboard({ session }) {
     if (f.company && c.company !== f.company) return false;
     if (f.gradYear && String(c.gradYear) !== f.gradYear) return false;
     if (f.location && c.location !== f.location) return false;
+    if (f.activity && !toList(c.activities).some(a => tagKey(a) === tagKey(f.activity))) return false;
     return true;
   });
 
@@ -759,8 +806,8 @@ export default function Dashboard({ session }) {
             <Contours className="absolute -top-8 -right-4 -z-10 h-[170px] w-[70%] text-ink/[0.08]" align="xMaxYMid" />
             <div>
               <Sticker tone="flat" className="text-[17px]">Find Chaps</Sticker>
-              <h2 className="font-heading m-0 mt-1 text-[34px] leading-tight text-ink">Alumni most like you</h2>
-              <p className="m-0 mt-1 text-ink-muted">Sorted by what you have in common: college, field, city and class.</p>
+              <h2 className="font-heading m-0 mt-1 text-[34px] leading-tight text-ink">Every Chap</h2>
+              <p className="m-0 mt-1 text-ink-muted">Everyone on ChapConnect, with the Chaps you have the most in common with first.</p>
             </div>
           </div>
           <div className="space-y-6">
@@ -775,10 +822,31 @@ export default function Dashboard({ session }) {
                 }
                 return [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
               };
+              // Westlake involvements are lists typed by hand, so "Varsity
+              // Soccer" and "varsity soccer" count as one, shown as most often typed.
+              const facetList = (get) => {
+                const counts = new Map();
+                for (const m of alumniMatches) {
+                  const seen = new Set();
+                  for (const v of toList(get(m.candidate))) {
+                    const k = tagKey(v);
+                    if (!k || seen.has(k)) continue;
+                    seen.add(k);
+                    const e = counts.get(k) || { n: 0, names: new Map() };
+                    e.n += 1;
+                    e.names.set(v, (e.names.get(v) || 0) + 1);
+                    counts.set(k, e);
+                  }
+                }
+                return [...counts.values()]
+                  .map(e => [[...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0], e.n])
+                  .sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
+              };
               const groups = [
-                { key: 'college', label: 'College', noun: 'colleges', options: facet(c => c.primarySchool) },
-                { key: 'gradYear', label: 'Class', kind: 'years', options: facet(c => c.gradYear) },
                 { key: 'location', label: 'City', noun: 'cities', options: facet(c => c.location) },
+                { key: 'college', label: 'College', noun: 'colleges', options: facet(c => c.primarySchool) },
+                { key: 'activity', label: 'At Westlake', noun: 'teams, clubs and arts', options: facetList(c => c.activities) },
+                { key: 'gradYear', label: 'Class', kind: 'years', options: facet(c => c.gradYear) },
                 { key: 'industry', label: 'Field', options: facet(c => c.industry), show: (v) => INDUSTRIES[v] || v },
                 { key: 'company', label: 'Company', noun: 'companies', options: facet(c => c.company) },
                 { key: 'major', label: 'Major', noun: 'majors', options: facet(c => c.primaryMajor) },
@@ -910,10 +978,10 @@ export default function Dashboard({ session }) {
               ) : alumniMatches.length === 0 ? (
                 <ChapEmpty
                   avatar="blue:scholar"
-                  title="No Chaps to recommend yet"
+                  title="No Chaps here yet"
                   action={<button type="button" onClick={() => setActiveTab('profile')} className="btn btn-secondary">Edit profile</button>}
                 >
-                  Your college, major and field are how we find Chaps on your path. Keep them current.
+                  As alumni join, they show up here, the ones you have the most in common with first. Your college, city and Westlake activities decide the order.
                 </ChapEmpty>
               ) : filteredMatches.length === 0 ? (
                 <ChapEmpty
@@ -957,7 +1025,7 @@ export default function Dashboard({ session }) {
                         initial={reduceMotion ? false : 'hidden'}
                         animate="show"
                         exit="exit"
-                        className="chap-card blk cut flex flex-col overflow-hidden"
+                        className="chap-card card-pro flex flex-col overflow-hidden"
                       >
                         <ChapTrailHeader
                           candidate={m.candidate}
@@ -1016,7 +1084,9 @@ export default function Dashboard({ session }) {
                             {isUnlocked ? (
                               <p className="flex items-center gap-1.5 text-good font-medium">
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">{m.candidate.email ? `Email: ${m.candidate.email}` : 'They replied. Their email is shared.'}</span>
+                                <RevealedContact targetId={m.candidate.id} fallback={m.candidate.email}>
+                                  {({ contact }) => <span className="truncate">{contact ? `Reach them at ${contact}` : 'They replied. Their contact is shared.'}</span>}
+                                </RevealedContact>
                               </p>
                             ) : pendingMsg ? (
                               <div className="space-y-0.5">
@@ -1025,24 +1095,25 @@ export default function Dashboard({ session }) {
                                   <span className="truncate">Message sent, waiting for a reply</span>
                                 </p>
                                 <p className="text-ink-faint truncate">Their email stays hidden until they reply.</p>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    recordReply(pendingMsg.id);
-                                    setMessageRelayTick(t => t + 1);
-                                  }}
-                                  className="font-medium text-action-text hover:underline cursor-pointer"
-                                >
-                                  Test only: mark as replied
-                                </button>
+                                {/* Offline and demo only: there's no real recipient to reply. */}
+                                {!usingSupabase && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      recordReply(pendingMsg.id);
+                                      setMessageRelayTick(t => t + 1);
+                                    }}
+                                    className="font-medium text-action-text hover:underline cursor-pointer"
+                                  >
+                                    Test only: mark as replied
+                                  </button>
+                                )}
                               </div>
                             ) : (
                               <p className="flex items-center gap-1.5 text-ink-faint">
                                 <Lock className="w-3.5 h-3.5 shrink-0" />
                                 <span className="truncate">
-                                  {m.candidate.email
-                                    ? `Email hidden: ${obscureEmail(m.candidate.email)}`
-                                    : 'Email hidden until they reply'}
+                                  Email hidden until they reply
                                 </span>
                               </p>
                             )}
@@ -1099,10 +1170,11 @@ export default function Dashboard({ session }) {
               />
             )}
           </div>
-          <div className="blk cut overflow-hidden mb-6 pb-5">
+          <div className="card-pro overflow-hidden mb-6 pb-5">
             <ChapTrailHeader
               candidate={{
                 id: profile?.user_id || profileForm.name,
+                avatar: profileForm.avatar || profileForm._rawMeta?.avatar || '',
                 name: profileForm.name || profile?.name || 'Your name',
                 gradYear: profileForm.grad_year || profile?.grad_year,
                 primarySchool: profileForm._rawMeta?.undergradCollege || profileForm.college || '',
@@ -1410,6 +1482,7 @@ export default function Dashboard({ session }) {
             {isWorkingFlow && (
               <ProfileSection title="Staying in touch">
                 <StayingInTouch
+                  accountEmail={profileForm.email || ''}
                   value={{ ...profileForm, mailingAddress: profileForm.identity?.mailingAddress }}
                   onChange={({ mailingAddress, ...rest }) => setProfileForm(f => ({
                     ...f,
@@ -1446,13 +1519,24 @@ export default function Dashboard({ session }) {
             <ThemeControls className="mt-4" />
           </section>
 
+          <section aria-labelledby="your-data-title" className="mt-10 border-t border-rule pt-8">
+            <h3 id="your-data-title" className="font-heading text-xl text-ink">Your data</h3>
+            <p className="mt-1 max-w-prose text-sm text-ink-muted">
+              Download a copy of everything ChapConnect holds about you, or delete your account. See the <a href="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2">Privacy Policy</a> for what's kept and for how long.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button type="button" onClick={handleExportData} className="btn btn-secondary">Download my data</button>
+              <button type="button" onClick={handleDeleteAccount} className="btn btn-danger">Delete my account</button>
+            </div>
+          </section>
+
           {(session?.user?.id === '11111111-1111-1111-1111-111111111111' || import.meta.env.DEV || window.location.hostname.includes('vercel.app')) && (
             <section className="mt-10 border border-bad/30 p-5 sm:p-6 panel">
               <h3 className="font-heading text-lg font-semibold text-ink">Reset account</h3>
               <p className="mt-1 text-sm text-ink-muted max-w-prose">Deletes your profile and matches so you can start onboarding again. Available in development builds only.</p>
               <button
                 type="button"
-                onClick={handleResetDevMode}
+                onClick={() => handleResetDevMode()}
                 className="btn btn-danger mt-4"
               >
                 Reset account

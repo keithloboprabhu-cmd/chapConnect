@@ -46,10 +46,10 @@ function Compose({ recipient, onClose, titleId, currentUser, defaultSubject = ''
   const isUnlocked = currentUser?.user?.id ? isContactUnlocked(currentUser.user.id, recipientId) : false;
   const displayEmail = isUnlocked
     ? (recipientEmail || 'Unlocked Direct Contact')
-    : (recipientEmail ? (recipient.obscuredEmail || obscureEmail(recipientEmail)) : 'chap-relay@chapconnect.org (Protected)');
+    : (recipientEmail ? (recipient.obscuredEmail || obscureEmail(recipientEmail)) : 'kl93951@eanesisd.net (Protected)');
 
   const senderName = currentUser?.user?.user_metadata?.full_name || currentUser?.name || 'A fellow Chap';
-  const senderEmail = currentUser?.user?.email || currentUser?.email || 'chap@chapconnect.org';
+  const senderEmail = currentUser?.user?.email || currentUser?.email || 'kl93951@eanesisd.net';
 
   const handleSend = (e) => {
     e.preventDefault();

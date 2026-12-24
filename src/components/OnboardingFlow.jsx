@@ -1,6 +1,6 @@
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
 import { useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { transition } from '../lib/motion';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
@@ -13,7 +13,7 @@ import ChapPicker from './ChapPicker';
 import ChapLogo from './ChapLogo';
 import ThemeControls from './ui/ThemeControls';
 import { PosterArt } from './hills';
-import { MileMarker } from './hills/motifs';
+import ChapRoad from './ChapRoad';
 import { randomAvatar } from '../utils/chapAvatar';
 import { COLLEGES, MAJORS } from '../utils/colleges';
 
@@ -29,7 +29,12 @@ export default function OnboardingFlow({ session }) {
   const knownEmail = state.email || (sessionEmail.endsWith('@chapconnect.local') ? '' : sessionEmail);
 
   const [step, setStep] = useState(1);
-  const [formData, setFormData] = useState(knownEmail ? { email: knownEmail } : {});
+  // Both preferences start ticked; people untick what they don't want.
+  const [formData, setFormData] = useState({
+    contactConsent: true,
+    newsletterConsent: true,
+    ...(knownEmail ? { email: knownEmail } : {}),
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [dir, setDir] = useState(1); // 1 = forward, -1 = back (drives slide direction)
 
@@ -53,6 +58,10 @@ export default function OnboardingFlow({ session }) {
   const [nickname, setNickname] = useState('');
   // Profile picture: a red or blue mascot Chap, picked on the name step.
   const [avatar, setAvatar] = useState(() => randomAvatar());
+  // Age range (asked at sign-up so under-13s are turned away and 13-17s get
+  // the protections in the Privacy Policy) and agreement to the Terms.
+  const [ageBand, setAgeBand] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [openTo, setOpenTo] = useState([]);
   const [pastJobs, setPastJobs] = useState([]);
   const [activities, setActivities] = useState([]);
@@ -134,6 +143,8 @@ export default function OnboardingFlow({ session }) {
         newsletterConsent: !!formData.newsletterConsent,
         contactConsent: !!formData.contactConsent,
         avatar,
+        ageBand,
+        termsAcceptedAt: new Date().toISOString(),
         openTo,
         westlakeHighlight: highlight.trim() || null,
         jobs: [
@@ -232,7 +243,7 @@ export default function OnboardingFlow({ session }) {
         target_careers: toArray(formData.targetCareers),
         high_school_activities: activities.length ? activities : null,
         favorite_classes: classes.length ? classes : null,
-        post_grad_program: JSON.stringify({ avatar, targetCities: (toArray(formData.targetCities) || []).filter(Boolean) }),
+        post_grad_program: JSON.stringify({ avatar, ageBand, termsAcceptedAt: new Date().toISOString(), targetCities: (toArray(formData.targetCities) || []).filter(Boolean) }),
         user_id: session?.user?.id || null,
       };
     }
@@ -272,7 +283,7 @@ export default function OnboardingFlow({ session }) {
         return (
           <div className="space-y-4">
             <p className="text-ink-muted text-sm">
-              Chaps use these to find people they have something in common with. Type one and press Enter.
+              Use this to find friends and other similar Chaps!
             </p>
             <WestlakeHighlights
               dense
@@ -406,6 +417,7 @@ export default function OnboardingFlow({ session }) {
       if (step === 5) {
         return (
           <StayingInTouch
+            accountEmail={formData.email || knownEmail}
             value={{ ...formData, mailingAddress: identity.mailingAddress }}
             onChange={({ mailingAddress, ...rest }) => {
               if (mailingAddress !== undefined) setIdentity((i) => ({ ...i, mailingAddress }));
@@ -619,7 +631,7 @@ export default function OnboardingFlow({ session }) {
       return (
         <div className="space-y-4">
           <p className="text-ink-muted text-sm">
-            These help match you with alumni who did the same things. Type one and press Enter.
+            Use this to find friends and other similar Chaps!
           </p>
           <WestlakeHighlights
             dense
@@ -677,6 +689,7 @@ export default function OnboardingFlow({ session }) {
     const handleYear = (e) => {
       e.preventDefault();
       if (!firstName.trim() || !(formData.location || '').trim()) return;
+      if (!ageBand || ageBand === 'under13' || !agreed) return;
       if (needsYear) {
         const f = computeFlow(gradYear);
         if (!f) return;
@@ -691,7 +704,7 @@ export default function OnboardingFlow({ session }) {
         <div className={cardClass('max-w-5xl')}>
           <OnboardingProgress current={1} total={totalSteps} />
           <h1 className="font-heading text-[1.75rem] leading-tight sm:text-3xl lg:text-4xl font-semibold text-ink tracking-tight mb-3 sm:mb-5">
-            {firstName ? `Hi, ${firstName}.` : 'Who\'s joining?'}
+            {firstName ? `Hi, ${firstName}.` : 'What\'s your name?'}
           </h1>
           <form onSubmit={handleYear}>
             {/* Desktop: details left with Continue under them, Chap picker as
@@ -776,6 +789,38 @@ export default function OnboardingFlow({ session }) {
                 </p>
               )}
 
+              <div className="grid gap-3 grid-cols-2 items-start sm:gap-5">
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="ob-age" className={labelClass}>Your age</label>
+                  <select
+                    id="ob-age"
+                    required
+                    value={ageBand}
+                    onChange={(e) => setAgeBand(e.target.value)}
+                    className={`${inputClass} cursor-pointer`}
+                    aria-describedby={ageBand === 'under13' ? 'ob-age-note' : undefined}
+                  >
+                    <option value="" disabled>Choose one</option>
+                    <option value="18+">18 or older</option>
+                    <option value="13-17">13 to 17</option>
+                    <option value="under13">Under 13</option>
+                  </select>
+                </div>
+              </div>
+              {ageBand === 'under13' && (
+                <p id="ob-age-note" role="alert" className="text-sm font-medium text-action-text">
+                  ChapConnect is for people 13 and older, so you can't join yet. Nothing you typed here has been saved.
+                </p>
+              )}
+              <label className="flex items-start gap-2.5 text-sm text-ink">
+                <input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer" />
+                <span>
+                  I agree to the <a href="/terms" target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">Privacy Policy</a>
+                  {ageBand === '13-17' ? ', and my parent or guardian has agreed to them too.' : '.'}
+                  <span className="sr-only"> (opens in a new tab)</span>
+                </span>
+              </label>
+
               </div>
 
               <div className="min-w-0 lg:col-start-2 lg:row-start-1 lg:row-span-2">
@@ -785,6 +830,7 @@ export default function OnboardingFlow({ session }) {
               <div className="flex lg:col-start-1 lg:row-start-2 lg:self-end">
                 <button
                   type="submit"
+                  disabled={ageBand === 'under13'}
                   className="btn btn-primary btn-lg w-full lg:w-auto lg:min-w-56"
                 >
                   <span>Continue</span>
@@ -871,46 +917,12 @@ export default function OnboardingFlow({ session }) {
   );
 }
 
-// Mile markers along a road across the top of the onboarding card: posts
-// you have passed are navy, the one you are at is red, the rest are open.
-// The stretch of road you just walked fills in from the left.
+// Progress across the top of the onboarding card: a Chap running along a road
+// (ChapRoad), then the logo and theme controls.
 function OnboardingProgress({ current, total }) {
-  const reduce = useReducedMotion();
   return (
     <div className="mb-4 sm:mb-6 flex items-end gap-4 sm:gap-5">
-      <div
-        className="flex flex-1 items-end"
-        role="progressbar"
-        aria-label="Onboarding progress"
-        aria-valuemin={1}
-        aria-valuemax={total}
-        aria-valuenow={current}
-        aria-valuetext={`Step ${current} of ${total}`}
-      >
-        {Array.from({ length: total }, (_, i) => {
-          const n = i + 1;
-          return (
-            <Fragment key={n}>
-              {n > 1 && (
-                <span aria-hidden="true" className="relative mb-[5px] h-[5px] flex-1 bg-rule-strong">
-                  {n <= current && (
-                    // Scaled from the left rather than widened, so it never reflows.
-                    <motion.span
-                      key={n === current ? `walk-${current}` : 'walked'}
-                      className="absolute inset-0 origin-left bg-ink"
-                      initial={reduce || n < current ? false : { scaleX: 0 }}
-                      animate={{ scaleX: 1 }}
-                      transition={transition.slow}
-                    />
-                  )}
-                  <span className="absolute inset-x-1 top-1/2 -translate-y-1/2 border-t border-dashed border-[#F4EEE1]/80" />
-                </span>
-              )}
-              <MileMarker n={n} size={24} state={n < current ? 'done' : n === current ? 'here' : 'ahead'} />
-            </Fragment>
-          );
-        })}
-      </div>
+      <ChapRoad current={current} total={total} className="flex-1" />
       <div className="flex shrink-0 items-center gap-3">
         <ChapLogo className="h-6 w-auto" />
         <ThemeControls />

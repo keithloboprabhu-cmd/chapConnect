@@ -1,4 +1,4 @@
-import { supabase } from './supabaseClient.js';
+import { supabase, usingSupabase } from './supabaseClient.js';
 
 // Posts on a group's board. They live in Supabase's `group_posts` table (see
 // supabase/group_posts_setup.sql) once it exists; until then, and offline,
@@ -38,9 +38,17 @@ export async function initGroupPosts() {
     if (error) throw error;
     _posts = (data || []).map(fromRow);
     _mode = 'supabase';
-  } catch {
-    _posts = lread(K_POSTS, []);
-    _mode = 'local';
+  } catch (err) {
+    // With the real database, a failed load is a failure, not a reason to use
+    // this browser's copy instead.
+    if (usingSupabase) {
+      console.error('[groups] could not load posts', err?.message);
+      _posts = [];
+      _mode = 'supabase';
+    } else {
+      _posts = lread(K_POSTS, []);
+      _mode = 'local';
+    }
   }
   _loaded = true;
   return _mode;

@@ -1,4 +1,4 @@
-import { selectAll } from './supabaseClient.js';
+import { directoryProfiles, selectAll } from './supabaseClient.js';
 import { canonicalSchool, COLLEGE_TIERS, KEYWORDS_BY_BLOCK } from './affinityTaxonomy.js';
 import { toList, tagKey } from './westlakeHighlights.js';
 
@@ -135,6 +135,9 @@ export function extractAlumProfile(input) {
     highlight: meta.westlakeHighlight || '',
     avatar: meta.avatar || '',   // "color:look" mascot Chap, when they picked one
     openTo: Array.isArray(meta.openTo) ? meta.openTo : [],
+    // Said yes to students reaching out (onboarding's first preference). Only
+    // these alumni are emailed about questions.
+    contactConsent: !!meta.contactConsent,
     jobs,
     pastCompanies: jobs.filter(j => j !== currentJob).map(j => j.company).filter(Boolean),
     industry,
@@ -377,11 +380,7 @@ export async function findAlumniMatches(userProfile, options = {}) {
 
   // 1. Fetch from user_profiles (other registered alumni) and mentors
   const [alumniRes, mentorsRes] = await Promise.all([
-    selectAll(
-      'user_profiles',
-      'id, user_id, name, grad_year, email, college, major, career, company, location, post_grad_program, flow_type, high_school_activities, favorite_classes',
-      q => q.eq('post_grad_school', 'ALUMNI_METADATA'),
-    ),
+    directoryProfiles('id, user_id, name, grad_year, college, major, career, company, location, post_grad_program, flow_type, high_school_activities, favorite_classes, post_grad_school'),
     selectAll(
       'mentors',
       'id, name, grad_year, college, education, first_grad_education, second_grad_education, current_position, location, role',

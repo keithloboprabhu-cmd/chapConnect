@@ -15,22 +15,6 @@ const media = (query) => [
 // Parallax only where it reads as depth rather than wobble: wide screens with
 // a mouse. Phones and tablets get a still poster.
 const [subscribeParallax, wantsParallax] = media('(min-width: 1024px) and (hover: hover) and (pointer: fine)');
-// On wide screens the photo sits in the open sky right of the headline. Past
-// 2800px the hero stops growing (see the section's height below), so the top
-// of the sign would be cut off; those screens skip it.
-const [subscribeWide, wantsWide] = media('(min-width: 1024px) and (max-width: 2800px)');
-// Below 1024px the words come first and the poster sits under them (see
-// .home-hero in index.css), so the photo moves up behind the words.
-const [subscribeNarrow, wantsNarrow] = media('(max-width: 1023.98px)');
-
-// The Westlake High School sign, faded into the sky beside the headline. It is
-// one translucent ink, so the poster's sky shows through (made by
-// scripts/hills_art/photo.py), and it is placed in the poster's own units, so
-// it keeps its spot above the bridge and the skyline at every width.
-function WestlakeSign() {
-  return <image href="/art/westlake-sign.webp" x="561" y="-20" width="615.6" height="410.4" preserveAspectRatio="none" />;
-}
-
 const mostCommon = (values) => {
   const counts = new Map();
   for (const v of values) if (v) counts.set(v, (counts.get(v) || 0) + 1);
@@ -70,7 +54,7 @@ function heroCopy(segment, stats, me) {
         : field
           ? `${field[1]} Chaps work in ${field[0].toLowerCase()}. Ask how they got their first job.`
           : 'Ask alumni how they got their first internship or job.',
-      sub: 'Find alumni in the field you want and ask how they landed their internships and first jobs.',
+      sub: null,
       primary: { label: 'Find Chaps in your field', go: 'find' },
       secondary: { label: 'Ask about internships', go: 'ask' },
     };
@@ -96,23 +80,18 @@ export default function HomeHero({ firstName, matches = [], segment = 'alum', me
   }, [matches]);
 
   const copy = heroCopy(segment, stats, me);
-  const wide = useSyncExternalStore(subscribeWide, wantsWide, () => false);
-  const narrow = useSyncExternalStore(subscribeNarrow, wantsNarrow, () => false);
   const sticker = firstName
     ? `Welcome back, ${nameCase(firstName)}`
-    : 'Pride of the Hills';
-  const photoNote = wide
-    ? ' A faded photo of the Westlake High School sign fills the sky beside the headline.'
-    : narrow ? ' A faded photo of the Westlake High School sign sits behind the headline.' : '';
+    : 'Eanes ISD, Westlake High School';
 
   return (
     <>
-      {/* From 1024px the poster fills the hero, so it scales up and its hills
-          rise toward the words. From 1680px the hero grows with the width
-          (calc term), which keeps the subline in open sky, and from about 2100px
-          (vw term) it also keeps the whole sign photo in view. Capped at 1000px.
-          Narrower screens stack the words over the poster: see .home-hero. */}
-      <section aria-labelledby="home-hero-title" className="home-hero relative overflow-hidden bg-[#F6E9CC] lg:h-[min(1000px,max(680px,calc(400px_+_16.667vw),35.8vw))]">
+      {/* From 1024px the poster is drawn to the hero's full width and sits on
+          its bottom edge, and the hero is as tall as the words plus the
+          poster's sky (see .home-hero in index.css), so the pale band in the
+          sky always lands about 50px under the subline, whatever the headline
+          length. Narrower screens stack the words over the poster. */}
+      <section aria-labelledby="home-hero-title" className="home-hero relative overflow-hidden bg-[#F6E9CC]">
         {/* The poster's sky colour behind the words, dimmed with the poster in
             dark mode so the two meet without a seam. */}
         <div className="poster absolute inset-0 bg-[#F6E9CC]" aria-hidden="true" />
@@ -121,24 +100,25 @@ export default function HomeHero({ firstName, matches = [], segment = 'alum', me
             name="hero"
             breeze="load"
             className="hawks-off absolute inset-0 w-full h-full"
-            label={`Illustrated Hill Country at sunset: the Austin skyline far off behind layered ridges, the Pennybacker Bridge spanning Lake Austin between limestone cliffs, and green brush with bluebonnets and paintbrush in front.${photoNote}`}
-            between={wide ? <WestlakeSign /> : null}
+            label="Illustrated Hill Country at sunset: the Austin skyline far off behind layered ridges, the Pennybacker Bridge spanning Lake Austin between limestone cliffs, and green brush with bluebonnets and paintbrush in front."
           />
         </ParallaxLayer>
-        {narrow && <img src="/art/westlake-sign.webp" alt="" width="840" height="560" decoding="async" className="hero-photo poster" />}
         <div className="grain" aria-hidden="true" />
-        {/* The words land first, top to bottom. */}
-        <Stagger step={0.07} className="hero-copy relative z-[1] max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 pt-9 sm:pt-11 flex flex-col gap-4">
-          <StaggerItem>
-            <Sticker className="text-lg sm:text-[21px]">{sticker}</Sticker>
+        {/* The words land first, top to bottom. From 1024px the buttons move into
+            the open sky right of the headline, centred on the words. */}
+        <Stagger step={0.07} className="hero-copy relative z-[1] max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-10 pt-9 sm:pt-11 flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-12">
+          <StaggerItem className="lg:col-start-1">
+            <Sticker className={`text-lg sm:text-[21px] ${firstName ? "" : "font-bold!"}`}>{sticker}</Sticker>
           </StaggerItem>
-          <StaggerItem as="h1" id="home-hero-title" className="hero-h1 m-0 max-w-[660px] text-[2.35rem] sm:text-5xl lg:text-[58px] leading-[1.04] text-[#102047]">
+          <StaggerItem as="h1" id="home-hero-title" className="hero-h1 m-0 lg:col-start-1 max-w-[660px] text-[2.35rem] sm:text-5xl lg:text-[58px] leading-[1.04] text-[#102047]">
             {copy.h1}
           </StaggerItem>
-          <StaggerItem as="p" className="m-0 max-w-[520px] text-base sm:text-lg text-[#26304A]">
-            {copy.sub}
-          </StaggerItem>
-          <StaggerItem className="flex flex-wrap gap-3.5 mt-1">
+          {copy.sub && (
+            <StaggerItem as="p" className="m-0 lg:col-start-1 max-w-[520px] text-base sm:text-lg text-[#26304A]">
+              {copy.sub}
+            </StaggerItem>
+          )}
+          <StaggerItem className="flex flex-wrap gap-3.5 mt-1 lg:col-start-2 lg:row-start-1 lg:row-span-3 lg:mt-0 lg:self-center lg:justify-end">
             <button type="button" onClick={() => onGo?.(copy.primary.go)} className="btn btn-primary btn-lg">{copy.primary.label}</button>
             <button type="button" onClick={() => onGo?.(copy.secondary.go)} className="btn btn-navy btn-lg">{copy.secondary.label}</button>
           </StaggerItem>

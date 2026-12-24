@@ -5,7 +5,7 @@ import GrowBar from '../components/motion/GrowBar';
 import AnimatedNumber from '../components/motion/AnimatedNumber';
 import { RowSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { fadeUp, staggerDelay, transition } from '../lib/motion';
-import { supabase, selectAll } from '../utils/supabaseClient';
+import { supabase, selectAll, usingSupabase } from '../utils/supabaseClient';
 import ContactDrawer from '../components/ContactDrawer';
 import DonationModal from '../components/DonationModal';
 import ChapLogo from '../components/ChapLogo';
@@ -157,7 +157,36 @@ function Bar({ value, max, color = 'var(--series-1)' }) {
   );
 }
 
+// The CRM holds every member's details, notes and donations, so with the real
+// database it opens only for admins (user_profiles.is_admin, checked by the
+// server's is_admin()). The database enforces the same rule on its own
+// (security_2_lockdown.sql); this gate just shows a clear message. Offline and
+// demo mode only ever hold this browser's sample data, so they open freely.
 export default function AdminCRM() {
+  const navigate = useNavigate();
+  const [allowed, setAllowed] = useState(usingSupabase ? null : true);
+  useEffect(() => {
+    if (!usingSupabase) return;
+    supabase.rpc('is_admin').then(({ data, error }) => setAllowed(!error && data === true));
+  }, []);
+  if (allowed === null) {
+    return <div className="min-h-[100dvh] grid place-items-center bg-canvas text-ink-muted" role="status">Checking access…</div>;
+  }
+  if (!allowed) {
+    return (
+      <div className="min-h-[100dvh] grid place-items-center bg-canvas p-6">
+        <div className="max-w-md text-center">
+          <h1 className="font-heading text-3xl text-ink">Admins only</h1>
+          <p className="mt-3 text-ink-muted">This page is for ChapConnect administrators. Sign in with the Google account that has admin access, or ask an existing admin to add you.</p>
+          <button type="button" onClick={() => navigate('/')} className="btn btn-primary mt-6">Back to ChapConnect</button>
+        </div>
+      </div>
+    );
+  }
+  return <AdminConsole />;
+}
+
+function AdminConsole() {
   const navigate = useNavigate();
   const [contacts, setContacts] = useState(null);
   const [loading, setLoading] = useState(true);
