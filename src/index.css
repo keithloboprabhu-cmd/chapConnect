@@ -1023,6 +1023,34 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 .card-pro .btn-secondary:hover:not(:disabled) { background: var(--sunken); border-color: var(--ink-muted); }
 .card-pro .cross-note { background: none; border-left: 0; padding: 0; font-size: 14px; line-height: 1.45; color: var(--ink-muted); }
 .card-pro .cross-note svg { margin-top: .4em; }
+/* Ask a Chap: a whole-row button that opens in place, starter questions, and
+   topic chips that scroll sideways on phones instead of stacking. */
+.ask-row { display: flex; width: 100%; align-items: flex-start; gap: 1rem; padding: 1rem 1.25rem; text-align: left; cursor: pointer; transition: background-color .15s; }
+.ask-row:hover { background: color-mix(in srgb, var(--sunken) 55%, transparent); }
+.ask-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+/* Questions lead, answers follow: a clear size step between the two. */
+.ask-question { display: block; font-size: 18px; font-weight: 650; line-height: 1.35; color: var(--ink); text-wrap: pretty; }
+@media (min-width: 640px) { .ask-question { font-size: 20px; } }
+/* The three ways to ask: equal thirds, icon over label on phones. */
+.ask-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.ask-modes button { display: flex; align-items: center; justify-content: center; gap: .5rem; min-height: 48px; padding: .5rem; border: 1px solid var(--rule); border-radius: 8px; color: var(--ink-muted); font-size: 15px; font-weight: 600; line-height: 1.2; cursor: pointer; transition: border-color .15s, background-color .15s, color .15s; }
+.ask-modes button:hover { border-color: var(--rule-strong); color: var(--ink); }
+.ask-modes button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+.ask-modes button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (max-width: 639px) { .ask-modes button { flex-direction: column; gap: .3rem; min-height: 68px; font-size: 13px; } }
+.ask-answer { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; color: var(--action-text); font-size: 14px; font-weight: 600; cursor: pointer; }
+.ask-answer:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ask-answer:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ask-starter { min-height: 44px; padding: .55rem 1rem; border: 1px solid var(--rule-strong); border-radius: 22px; background: var(--sunken); color: var(--ink); font-size: 15px; font-weight: 500; line-height: 1.35; text-align: left; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.ask-starter:hover { border-color: var(--ink); background: transparent; }
+.ask-starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ask-chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+@media (max-width: 639px) {
+  .ask-row { padding-inline: 1rem; }
+  .ask-chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -.75rem; padding: 3px .75rem; scrollbar-width: none; }
+  .ask-chips::-webkit-scrollbar { display: none; }
+  .ask-chips .chip { height: 44px; }
+}
 .card-foot { margin-top: auto; border-top: 1px solid var(--rule); padding: 12px 20px; }
 .plaque { background: #E6DAC0; border: 1px solid #BFA97C; box-shadow: inset 0 -3px 0 #CDBB93; }
 .cast { font-family: var(--font-wordmark); letter-spacing: .06em; color: #6B5A3A; text-shadow: 0 1px 0 #FBF7EE, 0 -1px 0 #9C8A64; }
@@ -1120,6 +1148,32 @@ table, .tabular { font-variant-numeric: tabular-nums; }
   .theme-toggle:hover .lucide-moon { rotate: -14deg; }
 }
 
+/* ---- Sunset ---------------------------------------------------------------
+   Switching themes (lib/sunset.js). The new page is uncovered along a moving
+   line; the dusk bands ride that line, the sun travels with it and the hills
+   stand in front. Each piece is its own view-transition group, moved with
+   `translate` so the browser's own placement is kept. */
+.sunset-scene { position: fixed; inset: 0; z-index: 9999; overflow: hidden; pointer-events: none; }
+.sunset-scene > * { position: absolute; display: block; }
+.sunset-bands { inset: 0 0 auto; height: 16vh; view-transition-name: cc-bands;
+  background: linear-gradient(#3B2F63 0 34%, #7A4672 0 58%, #C96A55 0 80%, #EDB35F 0); }
+.sunset-sun { top: 0; right: 16vw; width: clamp(72px, 9vw, 120px); aspect-ratio: 1; border-radius: 50%; background: #F2C25B; view-transition-name: cc-sun; }
+.sunset-hills { inset: auto 0 0; width: 100%; height: 22vh; view-transition-name: cc-hills; }
+[data-sunset]::view-transition-old(*), [data-sunset]::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+[data-sunset]::view-transition-old(cc-bands), [data-sunset]::view-transition-old(cc-sun), [data-sunset]::view-transition-old(cc-hills) { display: none; }
+[data-sunset]::view-transition-group(*) { animation-duration: .8s; animation-timing-function: cubic-bezier(.5, 0, .4, 1); animation-fill-mode: both; }
+[data-sunset='down']::view-transition-new(root) { animation: dusk-page .8s cubic-bezier(.5, 0, .4, 1) both; }
+[data-sunset='up']::view-transition-new(root) { animation: dawn-page .8s cubic-bezier(.5, 0, .4, 1) both; }
+[data-sunset]::view-transition-group(cc-bands) { animation-name: dusk-line; }
+[data-sunset]::view-transition-group(cc-sun) { animation-name: dusk-sun; }
+[data-sunset]::view-transition-group(cc-hills) { animation-name: dusk-hills; animation-timing-function: ease-out; }
+[data-sunset='up']::view-transition-group(cc-bands), [data-sunset='up']::view-transition-group(cc-sun) { animation-direction: reverse; }
+@keyframes dusk-page { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes dawn-page { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes dusk-line { from { translate: 0 -16vh; } to { translate: 0 100vh; } }
+@keyframes dusk-sun { from { translate: 0 -14vh; } to { translate: 0 104vh; } }
+@keyframes dusk-hills { 0%, 100% { translate: 0 100%; } 22%, 72% { translate: 0 0; } }
+
 /* ---- Design pass: page polish -------------------------------------------
    The hero poster's far details, the two hawks and the Austin skyline, sit
    in the open sky right of the headline. On narrower screens, where the
@@ -1185,8 +1239,19 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 .legal-doc h2 { margin: 2.25rem 0 .6rem; font-family: var(--font-heading); font-size: 1.5rem; line-height: 1.2; color: var(--ink); }
 .legal-doc h3 { margin: 1.25rem 0 .4rem; font-size: 1rem; font-weight: 700; color: var(--ink); }
 .legal-doc p, .legal-doc li { color: var(--ink); line-height: 1.65; }
-.legal-doc p + p { margin-top: .75rem; }
+.legal-doc p + p, .legal-doc ul + p { margin-top: .75rem; }
 .legal-doc ul { margin: .5rem 0 0; padding-left: 1.25rem; list-style: disc; }
 .legal-doc li + li { margin-top: .45rem; }
+.legal-doc details ol { margin: .75rem 0 .25rem; padding-left: 1.25rem; list-style: decimal; }
+.legal-table { margin: 1rem 0 0; overflow-x: auto; border: 1px solid var(--rule); background: var(--surface); }
+.legal-table table { width: 100%; border-collapse: collapse; font-size: .9rem; line-height: 1.45; color: var(--ink); }
+.legal-table th, .legal-table td { padding: .6rem .75rem; text-align: left; vertical-align: top; border-top: 1px solid var(--rule); }
+.legal-table thead th { border-top: 0; background: var(--sunken); font-weight: 700; }
+.legal-table tbody th { width: 40%; font-weight: 500; }
+@media (max-width: 639px) {
+  .legal-table table { font-size: .8rem; }
+  .legal-table th, .legal-table td { padding: .5rem .4rem; }
+  .legal-table tbody th { width: 36%; }
+}
 .legal-doc a { color: var(--action-text, currentColor); text-decoration: underline; text-underline-offset: 3px; }
 

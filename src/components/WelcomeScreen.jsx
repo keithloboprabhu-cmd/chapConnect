@@ -5,6 +5,7 @@ import ThemeControls from './ui/ThemeControls';
 import { PosterArt, JacketStripe } from './hills';
 import { Contours } from './hills/motifs';
 import { Link, useNavigate } from 'react-router-dom';
+import LegalLinks from './LegalLinks';
 import { LEGAL } from '../legal/legalConfig';
 import { motion, useReducedMotion } from 'framer-motion';
 import { duration, ease } from '../lib/motion';
@@ -239,6 +240,7 @@ export default function WelcomeScreen({ session }) {
           >
             Admin sign-in
           </button>
+          <LegalLinks className="mt-5 justify-start!" />
         </motion.div>
       </section>
     </div>

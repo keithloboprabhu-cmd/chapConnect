@@ -178,10 +178,40 @@ $$;
 -- visible_questions(), which hides who asked from everyone but the asker:
 -- an asker's id would otherwise match their profile in the directory.
 create or replace function public.scrub_question()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  p public.user_profiles%rowtype;
+  who text;
+  age text;
+  named boolean;
 begin
   new.asker_email := null;
   new.answers := coalesce((select jsonb_agg(a - 'alumContact') from jsonb_array_elements(new.answers) a), '[]'::jsonb);
+  -- Questions for current students are always public and never sent to a
+  -- particular student: every student sees them. An adult can't pick out a
+  -- minor, or tell from who was asked which one answered.
+  if new.tags->>'audience' = 'students' then
+    new.tags := (new.tags - 'why' - 'passed') || '{"public": true}'::jsonb;
+    new.routed_to := '{}';
+  end if;
+  -- Who asked, written here so nobody can post under someone else's name. The
+  -- name appears only if the asker turned "Remain anonymous" off, and never
+  -- for a member under 18 (a student with no age on file counts as under 18).
+  if tg_op = 'INSERT' then
+    select * into p from public.user_profiles u
+      where u.user_id::text = new.asker_id or u.id::text = new.asker_id
+      order by u.created_at desc nulls last limit 1;
+    who := coalesce('Class of ' || p.grad_year::text, 'Westlake') || case when p.flow_type = 'student' then ' student' else ' grad' end;
+    age := public.safe_jsonb(p.post_grad_program::text)->>'ageBand';
+    named := coalesce(new.tags->>'anonymous', 'true') = 'false'
+      and nullif(trim(coalesce(p.name, '')), '') is not null
+      and coalesce(age = '18+', p.flow_type is distinct from 'student');
+    new.asker_label := case when named then trim(p.name) || ', ' || who else who end;
+    new.tags := jsonb_set(new.tags, '{anonymous}', to_jsonb(not named));
+  else
+    new.asker_label := old.asker_label;
+    new.tags := jsonb_set(new.tags, '{anonymous}', coalesce(old.tags->'anonymous', 'true'::jsonb));
+  end if;
   return new;
 end;
 $$;
@@ -189,16 +219,33 @@ drop trigger if exists trg_scrub_question on public.chap_questions;
 create trigger trg_scrub_question before insert or update on public.chap_questions
   for each row execute function public.scrub_question();
 
--- A question as members may see it: no asker email, and the asker's id only
--- for the asker.
-create or replace function public.question_out(q public.chap_questions)
-returns jsonb language sql stable security definer set search_path = public as $$
-  select case when q.asker_id = any(public.my_ids())
-    then to_jsonb(q) - 'asker_email'
-    else to_jsonb(q) - 'asker_email' - 'asker_id' end;
+create or replace function public.my_profile()
+returns public.user_profiles language sql stable security definer set search_path = public as $$
+  select * from public.user_profiles where user_id::text = auth.uid()::text
+  order by created_at desc nulls last limit 1;
 $$;
 
--- Every question you may read: shared ones, your own, ones sent to you.
+-- A question as members may see it: no asker email, and the asker's id only
+-- for the asker. A student's id would match their name in the directory, so
+-- everyone else sees the random key stored with their answer instead (not a
+-- hash of the id: anyone could recompute that).
+create or replace function public.question_out(q public.chap_questions)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  mine text[] := public.my_ids();
+  o jsonb := to_jsonb(q) - 'asker_email';
+begin
+  if not coalesce(q.asker_id = any(mine), false) then o := o - 'asker_id'; end if;
+  o := jsonb_set(o, '{answers}', coalesce((
+    select jsonb_agg(case when coalesce((a->>'student')::boolean, false) and not coalesce(a->>'alumId' = any(mine), false)
+      then jsonb_set(a, '{alumId}', to_jsonb(coalesce(a->>'key', 'student'))) else a end)
+    from jsonb_array_elements(q.answers) a), '[]'::jsonb));
+  return o;
+end;
+$$;
+
+-- Every question you may read: shared ones, your own, ones sent to you. A
+-- private question sent to a student is not shown to them, whoever sent it.
 create or replace function public.visible_questions()
 returns jsonb language sql stable security definer set search_path = public as $$
   select case when auth.uid() is null then '[]'::jsonb else coalesce((
@@ -206,7 +253,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     from public.chap_questions q
     where coalesce(q.tags->>'public', 'true') <> 'false'
        or q.asker_id = any(public.my_ids())
-       or q.routed_to && public.my_ids()
+       or (q.routed_to && public.my_ids() and coalesce((public.my_profile()).flow_type, '') <> 'student')
        or public.is_admin()
   ), '[]'::jsonb) end;
 $$;
@@ -228,12 +275,6 @@ begin
 end;
 $$;
 
-create or replace function public.my_profile()
-returns public.user_profiles language sql stable security definer set search_path = public as $$
-  select * from public.user_profiles where user_id::text = auth.uid()::text
-  order by created_at desc nulls last limit 1;
-$$;
-
 create or replace function public.answer_question(p_id text, p_text text, p_open boolean)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -241,8 +282,9 @@ declare
   q public.chap_questions%rowtype;
   meta jsonb;
   ans jsonb;
+  is_student boolean := coalesce(me.flow_type = 'student', false);
 begin
-  if me.id is null or me.flow_type = 'student' then raise exception 'Only alumni can answer'; end if;
+  if me.id is null then raise exception 'Finish your profile first'; end if;
   if length(trim(coalesce(p_text, ''))) = 0 or length(p_text) > 5000 then raise exception 'An answer must be 1 to 5000 characters'; end if;
   select * into q from public.chap_questions where id = p_id for update;
   if not found then raise exception 'Question not found'; end if;
@@ -250,12 +292,22 @@ begin
   if not (me.id::text = any(q.routed_to) or coalesce(q.tags->>'public', 'true') <> 'false') then
     raise exception 'This question was not sent to you';
   end if;
+  -- Alumni can answer anything they can see. Students can answer public
+  -- questions about Westlake, by class year only and with no offer to connect.
+  if is_student and (coalesce(q.tags->>'audience', '') not in ('students', 'westlake') or coalesce(q.tags->>'public', 'true') = 'false') then
+    raise exception 'Only alumni can answer this one';
+  end if;
   meta := public.safe_jsonb(me.post_grad_program::text);
   ans := jsonb_build_object(
     'alumId', me.id::text, 'alumName', me.name, 'alumClass', me.grad_year,
     'alumRole', nullif(concat_ws(' at ', nullif(me.career, ''), nullif(me.company, '')), ''),
     'alumAvatar', coalesce(meta->>'avatar', ''), 'text', trim(p_text),
     'openToConnect', coalesce(p_open, false), 'at', now());
+  if is_student then
+    ans := jsonb_build_object('alumId', me.id::text, 'student', true, 'key', gen_random_uuid()::text,
+      'alumName', coalesce('Class of ' || me.grad_year::text || ' student', 'Westlake student'),
+      'alumClass', me.grad_year, 'text', trim(p_text), 'openToConnect', false, 'at', now());
+  end if;
   update public.chap_questions
      set answers = coalesce((select jsonb_agg(a) from jsonb_array_elements(q.answers) a where a->>'alumId' <> me.id::text), '[]'::jsonb)
                    || jsonb_build_array(ans)
@@ -327,6 +379,7 @@ begin
   if not found or not (q.asker_id = any(public.my_ids())) then raise exception 'Only the asker can do that'; end if;
   update public.chap_questions set answers = coalesce((
     select jsonb_agg(case when a->>'alumId' = p_alum
+        or (coalesce((a->>'student')::boolean, false) and a->>'key' = p_alum)
       then jsonb_set(a, '{helpful}', to_jsonb(not coalesce((a->>'helpful')::boolean, false))) else a end)
     from jsonb_array_elements(q.answers) a), '[]'::jsonb)
   where id = p_id returning * into q;
@@ -368,7 +421,7 @@ begin
     select unnest(case when tg_op = 'UPDATE' then old.routed_to else '{}'::text[] end)
   loop
     select * into p from public.user_profiles where id::text = rid or user_id::text = rid limit 1;
-    continue when not found;
+    continue when not found or p.flow_type = 'student'; -- students see questions in the app only
     meta := public.safe_jsonb(p.post_grad_program::text);
     continue when not coalesce((meta->>'contactConsent')::boolean, false);
     continue when p.email is null or position('@' in p.email) = 0;
@@ -445,7 +498,7 @@ begin
 
   update public.chap_questions q set
     answers = coalesce((select jsonb_agg(case when a->>'alumId' = any(ids)
-        then jsonb_build_object('alumId', 'deleted', 'alumName', 'A Westlake alum', 'text', a->'text',
+        then jsonb_build_object('alumId', 'deleted', 'alumName', case when a->>'student' = 'true' then 'A Westlake student' else 'A Westlake alum' end, 'text', a->'text',
                                 'helpful', a->'helpful', 'at', a->'at', 'openToConnect', false)
         else a end) from jsonb_array_elements(q.answers) a), '[]'::jsonb),
     routed_to = array(select x from unnest(q.routed_to) x where x <> all(ids)),

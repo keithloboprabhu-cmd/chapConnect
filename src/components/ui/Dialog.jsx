@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { AnimatePresence, motion, usePresence, useReducedMotion } from 'framer-motion';
+import { growFrom, pressedCard, shrinkInto } from '../../lib/grow';
 import { overlay, dialog as dialogVariants, drawer as drawerVariants, fadeOnly } from '../../lib/motion';
 
 /**
@@ -11,6 +12,10 @@ import { overlay, dialog as dialogVariants, drawer as drawerVariants, fadeOnly }
  * Keep it mounted and drive it with `open`: the exit animation needs the
  * AnimatePresence here to stay in the tree.
  *
+ * variant="grow" opens a Chap card into its profile: the panel grows out of
+ * the card that was pressed and shrinks back into it on close (lib/grow.js).
+ * Opened from anywhere else, it rises like the others.
+ *
  * Also handles what every dialog should: Escape closes the topmost one, focus
  * moves into the panel on open and returns to whatever opened it on close.
  *
@@ -18,6 +23,40 @@ import { overlay, dialog as dialogVariants, drawer as drawerVariants, fadeOnly }
  */
 export default function Dialog({ open, ...props }) {
   return <AnimatePresence>{open && <DialogFrame key="dialog" {...props} />}</AnimatePresence>;
+}
+
+// The backdrop behind a growing panel, fading at about the panel's pace.
+const backdrop = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.25 } },
+  exit: { opacity: 0, transition: { duration: 0.24 } },
+};
+
+// Plays the grow and shrink. The card is hidden while its panel is open, so
+// the person looks like they moved rather than doubled.
+function useGrow(on, panel) {
+  const [present, leave] = usePresence();
+  const card = useRef(null);
+
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    const el = panel.current;
+    card.current = pressedCard();
+    const played = card.current && growFrom(el, card.current);
+    if (played) card.current.style.visibility = 'hidden';
+    else el.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
+    const from = card.current;
+    return () => { played?.cancel(); if (from) from.style.visibility = ''; };
+  }, [on, panel]);
+
+  useEffect(() => {
+    if (present) return;
+    if (!on) { leave(); return; }
+    const el = panel.current;
+    const back = shrinkInto(el, card.current)
+      || el.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(8px)' }], { duration: 160, fill: 'forwards' });
+    back.finished.then(leave, leave);
+  }, [present, on, panel, leave]);
 }
 
 // Dialogs open on top of each other (a message from inside the CRM drawer);
@@ -37,6 +76,9 @@ function DialogFrame({
 }) {
   const id = useId();
   const panel = useRef(null);
+  const reduce = useReducedMotion();
+  const grow = variant === 'grow' && !reduce;
+  useGrow(grow, panel);
   const onCloseRef = useRef(onClose);
   useEffect(() => { onCloseRef.current = onClose; });
 
@@ -61,17 +103,18 @@ function DialogFrame({
   }, [id]);
 
   const drawer = variant === 'drawer';
-  const reduce = useReducedMotion();
   return (
     <motion.div
-      className={`fixed inset-0 flex ${drawer ? 'justify-end' : 'items-center justify-center p-4'} ${overlayClassName}`}
+      className={`fixed inset-0 flex ${drawer ? 'justify-end' : 'items-center justify-center p-4'} ${grow ? '' : overlayClassName}`}
       style={{ zIndex: z }}
-      variants={overlay}
+      // Growing, only the backdrop fades: the panel has to stay solid.
+      variants={grow ? undefined : overlay}
       initial="hidden"
       animate="show"
       exit="exit"
       onMouseDown={(e) => { if (closeOnOverlay && e.target === e.currentTarget) onCloseRef.current?.(); }}
     >
+      {grow && <motion.div variants={backdrop} aria-hidden="true" className={`pointer-events-none absolute inset-0 ${overlayClassName}`} />}
       <motion.div
         ref={panel}
         role="dialog"
@@ -79,8 +122,8 @@ function DialogFrame({
         aria-labelledby={labelledBy}
         aria-label={labelledBy ? undefined : label}
         tabIndex={-1}
-        variants={reduce ? fadeOnly : drawer ? drawerVariants : dialogVariants}
-        className={className}
+        variants={grow ? undefined : reduce ? fadeOnly : drawer ? drawerVariants : dialogVariants}
+        className={`${grow ? 'relative' : ''} ${className}`}
         // The panel only holds focus as a starting point; Tab moves on to its
         // controls, which keep their own focus rings.
         style={{ outline: 'none' }}

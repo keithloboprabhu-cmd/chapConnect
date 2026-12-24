@@ -10,6 +10,7 @@ import { ease, transition as tr } from '../lib/motion';
 import { ArrowLeft } from 'lucide-react';
 import ThemeControls from '../components/ui/ThemeControls';
 import { PosterArt, JacketStripe, HillsFooter } from '../components/hills';
+import LegalLinks from '../components/LegalLinks';
 import { BridgeMark } from '../components/hills/motifs';
 import ChapAvatar from '../components/ChapAvatar';
 import TrailLoader from '../components/motion/TrailLoader';
@@ -226,6 +227,7 @@ export default function MatchPage({ session }) {
             </motion.p>
           </AnimatePresence>
         </div>
+        <LegalLinks className="mt-12" />
       </div>
     );
   }
@@ -264,6 +266,7 @@ export default function MatchPage({ session }) {
             Back to dashboard
           </Link>
         </div>
+        <LegalLinks className="mt-12" />
       </div>
     );
   }
@@ -298,6 +301,7 @@ export default function MatchPage({ session }) {
             )}
           </div>
         </div>
+        <LegalLinks className="mt-12" />
       </div>
     );
   }

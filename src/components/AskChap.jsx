@@ -1,38 +1,31 @@
-import { createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { fadeUp, listItem, spring, staggerDelay, transition } from '../lib/motion';
+import { ArrowRight, Check, ChevronDown, Forward, GraduationCap, Handshake, History, Lightbulb, MessageCircleQuestion, PenLine, Search, Send, Shuffle, ThumbsUp } from 'lucide-react';
+import { fadeUp } from '../lib/motion';
 import SuccessCheck from './motion/SuccessCheck';
 import DiamondBurst from './motion/DiamondBurst';
-import SwapLabel from './motion/SwapLabel';
 import { Skeleton } from './ui/Skeleton';
-import SegmentedControl from './ui/SegmentedControl';
-import { Sticker } from './hills';
-import { Warbler } from './hills/motifs';
-import { ArrowLeft, BookOpen, Briefcase, Building2, Check, ChevronDown, Forward, Handshake, Lock, MapPin, MessageCircleQuestion, School, Search, Send, ShieldCheck, Shuffle, ThumbsUp, X } from 'lucide-react';
 import Autocomplete from './Autocomplete';
-import ChapAvatar from './ChapAvatar';
 import ClassBadge from './ClassBadge';
-import ChapEmpty from './ChapEmpty';
+import InitialsAvatar from './InitialsAvatar';
 import RevealedContact from './RevealedContact';
 import { COLLEGES } from '../utils/colleges';
 import { INDUSTRIES } from '../utils/smartSearch';
+import { starterQuestions } from '../utils/askStarters';
 import {
   initAskChap, askQuestion, answerQuestion, acceptConnect, passQuestion, markHelpful,
-  questionsAskedBy, questionsFor, isConnected, publicQuestions, similarQuestions, widenQuietQuestions,
-  detectTags, pickRecipients, storeMode, TOPICS, TOPIC_LABEL,
+  questionsAskedBy, questionsFor, isConnected, publicQuestions, searchQuestions, widenQuietQuestions,
+  openToStudents, newAnswers, markSeen, detectTags, pickRecipients, askerTraits, askerLabel, canShowName, studentLabel, storeMode, TOPICS,
 } from '../utils/askChapStore';
 import { sampleQuestions } from '../utils/askChapSamples';
 
-// Runs a store action; a failure (e.g. the server refused it) is shown, not swallowed.
-const tryOr = async (action, then) => {
-  try { await action(); } catch (err) { window.alert(err.message); }
-  then?.();
-};
 const when = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 const first = (name = '') => String(name).split(' ')[0];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const TAG_KEYS = ['college', 'field', 'company', 'city'];
-const tagLabel = (k, v) => (k === 'field' ? INDUSTRIES[v] || v : v);
+const nameList = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+const AIM_KEYS = ['college', 'field', 'company', 'city'];
+const MIN = 10; // characters in a question
+const PAGE = 8;
 
 // Why a Chap was picked, said to the asker ("Went to Baylor") or to the Chap
 // themself ("You went to Baylor").
@@ -45,19 +38,29 @@ function reasonText(r, you = false) {
     case 'city': return you ? `You live in ${r.v}` : `Lives in ${r.v}`;
     case 'major': return you ? `You studied ${r.v}` : `Studied ${r.v}`;
     case 'role': return you ? `Your work as ${lower(r.v)}` : r.v;
+    case 'activity': return you ? `You did ${lower(r.v)} at Westlake` : `Did ${lower(r.v)} at Westlake`;
+    case 'class': return you ? `You liked ${lower(r.v)} class` : `Liked ${lower(r.v)} class`;
+    case 'year': return you ? 'You were at Westlake around then' : 'At Westlake around then';
     case 'open': return you ? 'You are open to career questions' : 'Open to career questions';
     default: return '';
   }
 }
 
-// Ask a Chap. Anyone can ask; alumni see the questions routed to them. Askers
-// appear to alumni only as "Class of 2027 student", and contact details are
-// shared per answer, only when both sides say yes. Answers the asker chose to
-// share can be read by everyone under "Browse answers".
 // Lets the alumni named here (who a question goes to, who answered) open their
 // full profile. `find` turns an id into a candidate; `open` shows it.
 const ViewChap = createContext(null);
 
+// Ask a Chap, as one page with no tabs, in the order people need it:
+//   1. the question waiting for you, one at a time;
+//   2. one box to ask alumni for advice, swap Westlake memories or ask current
+//      students, which looks for an existing answer and shows who will
+//      get the question while you type;
+//   3. your own questions, with new answers marked;
+//   4. everything others have asked, read in place.
+// Askers appear as "Class of 2027 student" unless they choose to show their
+// name (members under 18 can't), and contact details are
+// shared per answer, only when both sides say yes. Alumni can answer anything;
+// students can answer questions about Westlake, shown by class year only.
 export default function AskChap({ profile, isStudent, candidates, me, onCountChange, onViewChap }) {
   const [tick, setTick] = useState(0);
   const refresh = () => setTick(t => t + 1);
@@ -74,32 +77,32 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
 
   const userId = profile?.user_id;
   const myId = String(me?.id ?? '');
+  const byMe = (q) => q.answers.some(a => a.alumId === myId);
   const mine = ready ? questionsAskedBy(userId) : [];
+  // Alumni get questions picked for them; students share the ones for students.
   const inbox = ready && !isStudent ? questionsFor([profile?.id, profile?.user_id]).filter(q => q.askerId !== userId) : [];
-  const answeredByMe = (q) => q.answers.some(a => a.alumId === myId);
-  const waiting = inbox.filter(q => !answeredByMe(q)).length;
-  useEffect(() => { onCountChange?.(waiting); }, [waiting, onCountChange]);
+  const waiting = !ready ? [] : isStudent ? openToStudents(userId, myId, askerTraits(profile, true).activities)
+    : inbox.filter(q => !byMe(q)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const answered = ready ? [...new Set([...inbox, ...publicQuestions()])].filter(byMe) : [];
+  const fresh = mine.reduce((n, q) => n + newAnswers(q), 0);
+  useEffect(() => { onCountChange?.(waiting.length, fresh); }, [waiting.length, fresh, onCountChange]);
 
-  // Everything people can read: shared answers, plus examples in the offline demo.
+  // Everything people can read: shared questions, plus examples in the offline demo.
   const library = useMemo(() => {
     if (!ready) return [];
     const real = publicQuestions().filter(q => q.askerId !== userId);
-    const samples = storeMode() === 'local' ? sampleQuestions(candidates) : [];
+    const samples = storeMode() === 'local' ? sampleQuestions(candidates).filter(x => !real.some(q => q.id === x.id)) : [];
     return [...real, ...samples].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     // tick re-reads the store after an answer, a pass or a new question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, userId, candidates, tick]);
 
-  // With questions waiting, open on them; otherwise on asking. Chosen once,
-  // when the questions load, so answering the last one doesn't switch tabs.
-  const [view, setView] = useState(null);
-  if (ready && view === null) setView(waiting > 0 ? 'inbox' : 'browse');
-  const current = view || 'browse';
-  const [browse, setBrowse] = useState({ query: '', topic: '', openId: null, sort: 'new' });
-  const [draft, setDraft] = useState('');
-
-  const openAnswer = (q) => { setBrowse({ query: '', topic: '', openId: q.id, sort: 'new' }); setView('browse'); };
-  const askInstead = (text) => { setDraft(text); setView('ask'); };
+  const [find, setFind] = useState('');
+  const feedRef = useRef(null);
+  const showAll = (text) => {
+    setFind(text);
+    requestAnimationFrame(() => { feedRef.current?.scrollIntoView({ block: 'start' }); feedRef.current?.focus({ preventScroll: true }); });
+  };
 
   const viewChap = useMemo(() => {
     if (!onViewChap) return null;
@@ -107,348 +110,75 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
     return { find: (id) => byId.get(String(id)), open: onViewChap };
   }, [candidates, onViewChap]);
 
-  const tabs = [
-    { value: 'browse', label: 'Questions' },
-    { value: 'ask', label: mine.length ? `Ask · yours (${mine.length})` : 'Ask' },
-    ...(!isStudent ? [{ value: 'inbox', label: waiting > 0 ? `For you (${waiting})` : 'For you' }] : []),
-  ];
-
   return (
     <ViewChap.Provider value={viewChap}>
-    <div className="space-y-8 tab-in">
-      <div className="max-w-2xl">
-        <Sticker tone="flat" className="block text-[15px]">Answers from alumni</Sticker>
-        <h2 className="font-heading text-4xl text-ink">Ask a Chap</h2>
-        <p className="mt-1 text-ink-muted">
-          Ask about a college, a job, a field or a city. We send it to a few alumni whose paths fit, and their answers come back here. You can also read answers other Chaps already got.
-        </p>
-        <p className="mt-3 flex items-start gap-2 text-sm text-ink-muted">
-          <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-heritage" strokeWidth={1.75} />
-          <span>Alumni see you as “{profile?.grad_year ? `Class of ${profile.grad_year}` : 'Westlake'} {isStudent ? 'student' : 'grad'}”, not your name or email. You choose whether to connect with anyone who answers.</span>
-        </p>
+      <div className="mx-auto max-w-[760px] space-y-10 tab-in">
+        <div className="space-y-6">
+          <header>
+            <h2 className="font-heading text-4xl text-ink">Ask a Chap</h2>
+            <p className="mt-1 text-ink-muted">Get advice from alumni, swap Westlake memories, or hear from students there now.</p>
+          </header>
+
+          {ready && <Queue isStudent={isStudent} waiting={waiting} answered={answered} me={me} candidates={candidates} onDone={refresh} />}
+          <Composer profile={profile} isStudent={isStudent} candidates={candidates} library={library} onAsked={refresh} onShowAll={showAll} />
+        </div>
+
+        {mine.length > 0 && <MyQuestions mine={mine} candidates={candidates} onDone={refresh} />}
+
+        <Feed
+          ref={feedRef}
+          ready={ready}
+          library={library}
+          find={find}
+          onClearFind={() => setFind('')}
+          canAnswer={(q) => !byMe(q) && (!isStudent || !!q.tags?.audience)} // library holds only public questions
+          isStudent={isStudent}
+          me={me}
+          onDone={refresh}
+        />
+
+        {answered.length > 0 && <Answered items={answered} myId={myId} />}
+        <HowItWorks isStudent={isStudent} />
       </div>
-
-      <SegmentedControl options={tabs} value={current} onChange={setView} label="Ask a Chap" className="w-full sm:w-fit" />
-
-      <div role="tabpanel" aria-label={tabs.find(t => t.value === current)?.label}>
-        {current === 'ask' && (
-          <section className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start">
-            <AskForm
-              key={draft}
-              initialText={draft}
-              profile={profile}
-              isStudent={isStudent}
-              candidates={candidates}
-              library={library}
-              onAsked={refresh}
-              onOpenAnswer={openAnswer}
-            />
-            <div className="space-y-4">
-              <h3 className="font-heading text-2xl text-ink">Your questions</h3>
-              {!ready ? (
-                <QuestionSkeletons label="Loading your questions" />
-              ) : mine.length === 0 ? (
-                <ChapEmpty avatar="red:scholar" title="No questions yet">Ask about a college, a major, a job or a city. Answers from Chaps show up here.</ChapEmpty>
-              ) : (
-                <ul className="space-y-4">
-                  <AnimatePresence>
-                    {mine.map((q, i) => <MyQuestion key={q.id} q={q} index={i} candidates={candidates} onDone={refresh} />)}
-                  </AnimatePresence>
-                </ul>
-              )}
-            </div>
-          </section>
-        )}
-
-        {current === 'browse' && (
-          <QuestionBoard
-            ready={ready}
-            library={library}
-            state={browse}
-            setState={setBrowse}
-            canAnswer={!isStudent}
-            me={me}
-            userId={userId}
-            onAsk={askInstead}
-            onDone={refresh}
-          />
-        )}
-
-        {current === 'inbox' && (
-          <Inbox ready={ready} inbox={inbox} me={me} candidates={candidates} answeredByMe={answeredByMe} onDone={refresh} />
-        )}
-      </div>
-    </div>
     </ViewChap.Provider>
   );
 }
 
+/* --------------------------------------------------------------- Shared */
+
 // A Chap's name that opens their profile, or plain text when there's no
 // profile to open (a sample answer from someone who isn't in the list).
-function ChapName({ id, children, className = '' }) {
+function ChapName({ id, children }) {
   const ctx = useContext(ViewChap);
   const chap = ctx?.find(id);
-  if (!chap) return <span className={className}>{children}</span>;
+  if (!chap) return <span>{children}</span>;
   return (
-    <button type="button" onClick={() => ctx.open(chap)} aria-haspopup="dialog" className={`cursor-pointer text-left underline-offset-4 decoration-2 hover:underline ${className}`}>
+    <button type="button" onClick={() => ctx.open(chap)} aria-haspopup="dialog" className="-my-1 cursor-pointer py-1 text-left underline-offset-4 decoration-2 hover:underline">
       {children}
     </button>
   );
 }
 
-function QuestionSkeletons({ label }) {
-  return (
-    <div className="space-y-4" aria-busy="true" aria-label={label}>
-      {[0, 1].map(i => (
-        <div key={i} className="blk cut p-5 space-y-2.5" aria-hidden="true">
-          <Skeleton className="h-3 w-1/3" />
-          <Skeleton className="h-4 w-4/5" />
-          <Skeleton className="h-4 w-3/5" />
-        </div>
-      ))}
-    </div>
-  );
+// A heading that takes focus when it replaces what you were just using, so
+// keyboard and screen reader users land on what changed.
+function Landing({ focus = true, children, ...rest }) {
+  const ref = useRef(null);
+  // Once, as it appears.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (focus) ref.current?.focus({ preventScroll: true }); }, []);
+  return <h3 ref={ref} tabIndex={-1} {...rest}>{children}</h3>;
 }
 
-/* ------------------------------------------------------------------ Ask */
-
-function AskForm({ initialText = '', profile, isStudent, candidates, library, onAsked, onOpenAnswer }) {
-  const [text, setText] = useState(initialText);
-  const [topic, setTopic] = useState('');
-  const [aim, setAim] = useState({ college: '', field: '', company: '', city: '' });
-  const [ignored, setIgnored] = useState([]);
-  const [share, setShare] = useState(true);
-  const [sent, setSent] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const boxRef = useRef(null);
-
-  // Typing stays snappy; the matching below catches up a beat later.
-  const typed = useDeferredValue(text);
-  const detected = useMemo(() => detectTags(typed, candidates), [typed, candidates]);
-  const tags = Object.fromEntries(TAG_KEYS.map(k => [k, aim[k] || (!ignored.includes(k) && detected[k]) || '']));
-  const picked = TAG_KEYS.filter(k => detected[k] && !aim[k] && !ignored.includes(k));
-  const tagKey = TAG_KEYS.map(k => tags[k]).join('|');
-  const enough = typed.trim().length >= 10;
-  const recipients = useMemo(
-    () => (enough ? pickRecipients({ question: typed, tags }, candidates) : []),
-    // tagKey stands in for tags, which is rebuilt every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enough, typed, tagKey, candidates],
-  );
-  const similar = useMemo(() => similarQuestions(typed, library.filter(q => q.answers.length)), [typed, library]);
-  const strong = recipients.some(r => r.s > 1);
-
-  const fillExample = (ex) => {
-    setText(ex);
-    setSent(null);
-    boxRef.current?.focus();
-  };
-
-  const [sendError, setSendError] = useState('');
-  const submit = async (e) => {
-    e.preventDefault();
-    if (text.trim().length < 10) return;
-    setBusy(true);
-    setSendError('');
-    let q;
-    try {
-      q = await askQuestion({ asker: profile || {}, question: text, tags: { ...tags, topic }, candidates, isStudent, share });
-    } catch (err) {
-      setSendError(err.message);
-      setBusy(false);
-      return;
-    }
-    setBusy(false);
-    setSent(q.routedTo.length);
-    setText('');
-    setTopic('');
-    setIgnored([]);
-    setAim({ college: '', field: '', company: '', city: '' });
-    onAsked();
-  };
-
-  const topicInfo = TOPICS.find(t => t.id === topic);
-
-  return (
-    <form onSubmit={submit} className="space-y-5 blk cut p-5 sm:p-6">
-      {sendError && <p role="alert" className="text-sm font-medium text-bad">{sendError}</p>}
-      <div>
-        <p className="label">What is it about? <span className="font-normal text-ink-faint">(optional)</span></p>
-        <SegmentedControl
-          look="chips"
-          label="What is it about?"
-          options={TOPICS.map(t => ({ value: t.id, label: t.label }))}
-          value={topic}
-          onChange={(v) => setTopic(cur => (cur === v ? '' : v))}
-        />
-        {topicInfo && (
-          <div className="mt-3 space-y-1.5">
-            <p className="text-sm text-ink-muted">Start from one of these, or write your own:</p>
-            <ul className="space-y-1.5">
-              {topicInfo.examples.map(ex => (
-                <li key={ex}>
-                  <button type="button" onClick={() => fillExample(ex)} className="text-left text-sm text-action-text underline decoration-1 underline-offset-2 hover:decoration-2 cursor-pointer">
-                    {ex}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </div>
-
-      <div>
-        <label htmlFor="ask-q" className="label">Your question</label>
-        <textarea
-          ref={boxRef}
-          id="ask-q"
-          rows={4}
-          required
-          minLength={10}
-          value={text}
-          onChange={(e) => { setText(e.target.value); setSent(null); }}
-          aria-describedby="ask-q-help"
-          className="input"
-          placeholder="What's the engineering program at Arkansas actually like?"
-        />
-        <p id="ask-q-help" className="mt-1.5 text-sm text-ink-muted">Name the college, job, company or city you mean. That is how it reaches the right Chaps.</p>
-      </div>
-
-      {picked.length > 0 && (
-        <div>
-          <p className="text-sm text-ink-muted">From your question:</p>
-          <ul className="mt-1.5 flex flex-wrap gap-2">
-            {picked.map(k => (
-              <li key={k} className="inline-flex items-center gap-1 h-8 pl-3 pr-1 text-sm font-medium text-ink bg-sunken border border-rule">
-                {tagLabel(k, detected[k])}
-                <button
-                  type="button"
-                  onClick={() => setIgnored(list => [...list, k])}
-                  aria-label={`Don't use ${tagLabel(k, detected[k])}`}
-                  className="inline-flex h-7 w-7 items-center justify-center text-ink-muted hover:text-ink cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <details className="group border-t border-rule pt-4">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
-          <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-          Aim it at a college, field, company or city
-        </summary>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="ask-college" className="label">College</label>
-            <Autocomplete id="ask-college" name="college" value={aim.college} onChange={(e) => setAim(t => ({ ...t, college: e.target.value }))} suggestions={COLLEGES} placeholder="e.g. University of Arkansas" />
-          </div>
-          <div>
-            <label htmlFor="ask-field" className="label">Field</label>
-            <select id="ask-field" className="input cursor-pointer" value={aim.field} onChange={(e) => setAim(t => ({ ...t, field: e.target.value }))}>
-              <option value="">Any field</option>
-              {Object.entries(INDUSTRIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="ask-company" className="label">Company</label>
-            <input id="ask-company" className="input" value={aim.company} onChange={(e) => setAim(t => ({ ...t, company: e.target.value }))} placeholder="e.g. Google" />
-          </div>
-          <div>
-            <label htmlFor="ask-city" className="label">City</label>
-            <input id="ask-city" className="input" value={aim.city} onChange={(e) => setAim(t => ({ ...t, city: e.target.value }))} placeholder="e.g. Denver" />
-          </div>
-        </div>
-      </details>
-
-      {similar.length > 0 && (
-        <div className="border-l-4 border-heritage bg-sunken/60 p-4">
-          <p className="text-sm font-semibold text-ink">Already answered</p>
-          <ul className="mt-2 space-y-2">
-            {similar.map(q => (
-              <li key={q.id}>
-                <button type="button" onClick={() => onOpenAnswer(q)} className="text-left text-sm text-action-text underline decoration-1 underline-offset-2 hover:decoration-2 cursor-pointer">
-                  {q.question}
-                </button>
-                <span className="text-sm text-ink-faint"> · {plural(q.answers.length, 'answer')}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {enough && (
-        <div className="border-t border-rule pt-4">
-          <p className="text-sm font-semibold text-ink">
-            {recipients.length === 0 ? 'No alumni to send it to yet' : `Goes to ${plural(recipients.length, 'Chap')}`}
-          </p>
-          {recipients.length === 0 ? (
-            <p className="mt-1 text-sm text-ink-muted">Your question will be saved, and you can ask again once more alumni join.</p>
-          ) : (
-            <>
-              {!strong && <p className="mt-1 text-sm text-ink-muted">No close match yet, so it goes to Chaps who are open to questions. Naming a college, field or city helps.</p>}
-              <ul className="mt-2 space-y-2">
-                {recipients.map(({ c, reasons }) => (
-                  <li key={c.id} className="flex items-center gap-3">
-                    <ChapAvatar avatar={c.avatar} seed={c.id || c.name} size={32} className="shrink-0 border border-rule" />
-                    <div className="min-w-0 text-sm leading-snug">
-                      <p className="font-medium text-ink"><ChapName id={c.id}>{c.name}</ChapName> <ClassBadge year={c.gradYear} className="ml-1" /></p>
-                      <p className="text-ink-muted truncate">{reasons.length ? reasons.slice(0, 2).map(r => reasonText(r)).join(' · ') : [c.primaryCareer, c.company].filter(Boolean).join(' at ')}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
-
-      <label className="flex items-start gap-2.5 text-sm text-ink">
-        <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className="mt-0.5 w-4 h-4 shrink-0" />
-        <span>Let other Chaps read the answers <span className="block text-ink-muted">Your name is never shown, only your class year.</span></span>
-      </label>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p role="status" className="text-sm text-ink-muted">
-          <AnimatePresence initial={false}>
-            {sent !== null && (
-              <motion.span
-                key="sent"
-                className="inline-flex items-center gap-1.5"
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0, transition: transition.base }}
-                exit={{ opacity: 0, transition: transition.exit }}
-              >
-                <SuccessCheck size={16} className="text-good" />
-                <span>{sent > 0 ? `Sent to ${plural(sent, 'Chap')}. Answers show up under Your questions.` : 'Saved. No alumni to send it to yet.'}</span>
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </p>
-        <button type="submit" disabled={busy || text.trim().length < 10} className="btn btn-primary">
-          <SwapLabel
-            state={busy ? 'busy' : 'idle'}
-            states={{
-              idle: <><Send className="w-4 h-4" /><span>Send question</span></>,
-              busy: <><Send className="w-4 h-4" /><span>Sending…</span></>,
-            }}
-          />
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function AnswerBody({ a, children }) {
+function Answer({ a, children }) {
   return (
     <div className="flex gap-3">
-      <ChapAvatar avatar={a.alumAvatar} seed={a.alumId || a.alumName} size={36} className="shrink-0 border border-rule" />
+      {a.student
+        ? <span aria-hidden="true" className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sunken text-ink"><GraduationCap className="h-5 w-5" strokeWidth={1.75} /></span>
+        : <InitialsAvatar name={a.alumName} seed={a.alumId || a.alumName} size={36} />}
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-ink">
-          <ChapName id={a.alumId}>{a.alumName}</ChapName> <ClassBadge year={a.alumClass} className="ml-1" />
-          {a.alumRole && <span className="block font-normal text-ink-muted">{a.alumRole}</span>}
+        <p className="text-sm leading-snug text-ink">
+          <span className="font-semibold">{a.student ? a.alumName : <ChapName id={a.alumId}>{a.alumName}</ChapName>}</span> {!a.student && <ClassBadge year={a.alumClass} className="ml-1" />}
+          {a.alumRole && <span className="block text-ink-muted">{a.alumRole}</span>}
         </p>
         <p className="mt-1.5 text-ink whitespace-pre-line">{a.text}</p>
         {children}
@@ -457,454 +187,626 @@ function AnswerBody({ a, children }) {
   );
 }
 
-function MyQuestion({ q, index = 0, candidates, onDone }) {
-  const byId = useMemo(() => new Map(candidates.map(c => [String(c.id), c])), [candidates]);
-  const sentTo = q.routedTo.map(id => byId.get(id)).filter(Boolean);
-  const n = q.routedTo.length;
-  const answered = q.answers.length;
-  const shared = q.tags?.public !== false;
-
-  return (
-    <motion.li
-      layout="position"
-      variants={listItem}
-      custom={staggerDelay(index)}
-      initial="hidden"
-      animate="show"
-      exit="exit"
-      transition={{ layout: spring.soft }}
-      className="blk cut p-5"
-    >
-      <p className="text-xs text-ink-faint">
-        {when(q.createdAt)}{q.tags?.topic && ` · ${TOPIC_LABEL[q.tags.topic]}`} · {shared ? 'Answers shared' : 'Private'}
-      </p>
-      <p className="mt-1 font-medium text-ink">{q.question}</p>
-      <div className="mt-3 flex items-center gap-3">
-        {sentTo.length > 0 && (
-          <span className="flex -space-x-2" aria-hidden="true">
-            {sentTo.slice(0, 5).map(c => <ChapAvatar key={c.id} avatar={c.avatar} seed={c.id || c.name} size={26} className="border-2 border-surface" />)}
-          </span>
-        )}
-        <p className="text-sm text-ink-muted">
-          {n === 0 ? 'No alumni matched yet.' : answered === 0 ? `Sent to ${plural(n, 'Chap')}. No answers yet.` : `${answered} of ${n} answered`}
-        </p>
-      </div>
-      {answered > 0 && (
-        <ul className="mt-4 space-y-5 border-t border-rule pt-4">
-          {q.answers.map(a => {
-            const connected = isConnected(q, a);
-            return (
-              <li key={a.alumId}>
-                <AnswerBody a={a}>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      aria-pressed={!!a.helpful}
-                      onClick={() => tryOr(() => markHelpful(q.id, a.alumId), onDone)}
-                      className="chip h-8"
-                    >
-                      <ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" /> {a.helpful ? 'Helpful' : 'This helped'}
-                    </button>
-                    {connected ? (
-                      <RevealedContact targetId={a.alumId} fallback={a.alumContact}>
-                        {({ contact }) => <p className="flex items-center gap-1.5 text-sm text-good"><Handshake className="w-4 h-4" /> Connected. Reach {first(a.alumName)} at {contact || 'the contact on their profile'}.</p>}
-                      </RevealedContact>
-                    ) : a.openToConnect ? (
-                      <button type="button" onClick={() => tryOr(() => acceptConnect(q.id, a.alumId), onDone)} className="btn btn-secondary btn-sm">
-                        <Handshake className="w-4 h-4" /> <span>Connect with {first(a.alumName)}</span>
-                      </button>
-                    ) : null}
-                  </div>
-                </AnswerBody>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </motion.li>
-  );
-}
-
-/* ---------------------------------------------------------------- Board */
-
-// The question board, laid out like the Q&A boards people already know
-// (Stack Overflow's list, Discourse's categories): one row per question with
-// its answer count up front, sort tabs for newest, unanswered and most
-// helpful, topics down the side, and a question opens into its own thread
-// with the answer the asker found helpful pinned first.
-const TOPIC_ICON = { college: School, major: BookOpen, internship: Briefcase, field: Building2, city: MapPin, switch: Shuffle };
-const SORTS = [
-  { value: 'new', label: 'Newest' },
-  { value: 'open', label: 'Unanswered' },
-  { value: 'helpful', label: 'Most helpful' },
-];
-
-function AnswerCount({ q }) {
-  const n = q.answers.length;
-  const helped = q.answers.some(a => a.helpful);
-  const look = helped ? 'border-good bg-good text-surface' : n ? 'border-good text-good' : 'border-rule text-ink-faint';
-  return (
-    <div className={`flex w-[68px] shrink-0 flex-col items-center justify-center rounded-md border px-2 py-2 ${look}`}>
-      <span className="flex items-center gap-1 text-lg font-semibold leading-none tabular">
-        {helped && <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" />}{n}
-      </span>
-      <span className="mt-1 text-[11px] leading-none">{n === 1 ? 'answer' : 'answers'}</span>
-      <span className="sr-only">{helped ? ', one marked helpful' : ''}</span>
-    </div>
-  );
-}
-
-function TopicTag({ id, onClick, active = false }) {
-  if (!id || !TOPIC_LABEL[id]) return null;
-  const Icon = TOPIC_ICON[id] || MessageCircleQuestion;
-  const cls = `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12.5px] ${active ? 'border-ink bg-ink text-surface' : 'border-rule text-ink-muted'}`;
-  const body = <><Icon className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />{TOPIC_LABEL[id]}</>;
-  return onClick
-    ? <button type="button" onClick={onClick} aria-pressed={active} className={`${cls} cursor-pointer hover:border-rule-strong`}>{body}</button>
-    : <span className={cls}>{body}</span>;
-}
-
-function QuestionBoard({ ready, library, state, setState, canAnswer, me, userId, onAsk, onDone }) {
-  const { query, topic, openId, sort = 'new' } = state;
-  const set = (patch) => setState(s => ({ ...s, ...patch }));
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const helpfulCount = (q) => q.answers.filter(a => a.helpful).length;
-
-  const matches = library.filter(q =>
-    words.every(w => `${q.question} ${q.answers.map(a => `${a.text} ${a.alumRole}`).join(' ')}`.toLowerCase().includes(w)));
-  const counts = Object.fromEntries(TOPICS.map(t => [t.id, matches.filter(q => q.tags?.topic === t.id).length]));
-  let results = matches.filter(q => !topic || q.tags?.topic === topic);
-  if (sort === 'open') results = results.filter(q => q.answers.length === 0);
-  if (sort === 'helpful') {
-    results = results.filter(q => q.answers.length > 0)
-      .sort((a, b) => helpfulCount(b) - helpfulCount(a) || b.answers.length - a.answers.length);
-  }
-
-  const openQ = openId && library.find(q => q.id === openId);
-  if (openQ) {
-    return (
-      <QuestionThread
-        q={openQ}
-        canAnswer={canAnswer && !openQ.sample && openQ.askerId !== userId && !openQ.answers.some(a => a.alumId === String(me?.id))}
-        me={me}
-        onBack={() => set({ openId: null })}
-        onDone={onDone}
-      />
-    );
-  }
-
-  return (
-    <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_260px] lg:items-start">
-      <div className="min-w-0 space-y-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[240px] flex-1">
-            <label htmlFor="answers-search" className="sr-only">Search questions</label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 w-5 h-5 -translate-y-1/2 text-ink-faint" strokeWidth={1.75} aria-hidden="true" />
-              <input id="answers-search" type="search" value={query} onChange={(e) => set({ query: e.target.value })} placeholder="Search questions and answers" autoComplete="off" className="input pl-11" />
-            </div>
-          </div>
-          <button type="button" onClick={() => onAsk(query.trim())} className="btn btn-primary">
-            <MessageCircleQuestion className="w-4 h-4" aria-hidden="true" /> <span>Ask a question</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule">
-          <div role="group" aria-label="Sort questions" className="flex gap-1">
-            {SORTS.map(s => (
-              <button
-                key={s.value}
-                type="button"
-                aria-pressed={sort === s.value}
-                onClick={() => set({ sort: s.value })}
-                className={`-mb-px cursor-pointer border-b-2 px-3 py-2 text-sm font-medium ${sort === s.value ? 'border-westlake-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <p className="pb-2 text-sm text-ink-muted" aria-live="polite">{plural(results.length, 'question')}</p>
-        </div>
-
-        {!ready ? (
-          <QuestionSkeletons label="Loading questions" />
-        ) : library.length === 0 ? (
-          <ChapEmpty
-            avatar="blue:scholar"
-            title="No questions yet"
-            action={<button type="button" onClick={() => onAsk('')} className="btn btn-primary"><MessageCircleQuestion className="w-4 h-4" /> <span>Ask the first one</span></button>}
-          >
-            Questions show up here when the asker chooses to share them, along with the answers alumni give.
-          </ChapEmpty>
-        ) : results.length === 0 ? (
-          <div className="card-pro p-6 max-w-xl space-y-3">
-            <p className="font-medium text-ink">{sort === 'open' ? 'Every question here has an answer.' : 'Nothing matches that yet.'}</p>
-            <p className="text-ink-muted">Ask it, and we'll send it to a few alumni whose paths fit.</p>
-            <button type="button" onClick={() => onAsk(query.trim())} className="btn btn-primary btn-sm">
-              <MessageCircleQuestion className="w-4 h-4" /> <span>Ask this question</span>
-            </button>
-          </div>
-        ) : (
-          <ul className="card-pro divide-y divide-rule overflow-hidden">
-            {results.map(q => {
-              const top = q.answers.find(a => a.helpful) || q.answers[0];
-              const hints = TAG_KEYS.map(k => q.tags?.[k] && tagLabel(k, q.tags[k])).filter(Boolean);
-              return (
-                <li key={q.id} data-q={q.id} className="flex gap-4 p-4 sm:p-5">
-                  <AnswerCount q={q} />
-                  <div className="min-w-0 flex-1">
-                    <button type="button" onClick={() => set({ openId: q.id })} className="cursor-pointer text-left text-[16.5px] font-semibold leading-snug text-ink underline-offset-4 hover:underline">
-                      {q.question}
-                    </button>
-                    {top && (
-                      <p className="mt-1.5 text-sm text-ink-muted line-clamp-2">
-                        <span className="font-medium text-ink">{first(top.alumName)}:</span> {top.text}
-                      </p>
-                    )}
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                      <TopicTag id={q.tags?.topic} />
-                      {hints.map(h => <span key={h} className="rounded-full bg-sunken px-2.5 py-0.5 text-[12.5px] text-ink-muted">{h}</span>)}
-                      <span className="ml-auto text-[12.5px] text-ink-faint">
-                        {q.askerLabel} · {when(q.createdAt)}
-                        {q.sample && <span className="ml-2 rounded border border-rule px-1.5 text-ink-muted">Example</span>}
-                      </span>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      <aside className="space-y-6 lg:sticky lg:top-24">
-        <nav aria-label="Topics">
-          <h3 className="mb-2 text-sm font-semibold text-ink">Topics</h3>
-          <ul className="space-y-0.5">
-            <li>
-              <button type="button" onClick={() => set({ topic: '' })} aria-pressed={!topic} className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm ${!topic ? 'bg-sunken font-semibold text-ink' : 'text-ink-muted hover:bg-sunken'}`}>
-                <MessageCircleQuestion className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /><span className="flex-1">All questions</span><span className="tabular text-ink-faint">{matches.length}</span>
-              </button>
-            </li>
-            {TOPICS.map(t => {
-              const Icon = TOPIC_ICON[t.id] || MessageCircleQuestion;
-              const on = topic === t.id;
-              return (
-                <li key={t.id}>
-                  <button type="button" onClick={() => set({ topic: on ? '' : t.id })} aria-pressed={on} className={`flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm ${on ? 'bg-sunken font-semibold text-ink' : 'text-ink-muted hover:bg-sunken'}`}>
-                    <Icon className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" /><span className="flex-1">{t.label}</span><span className="tabular text-ink-faint">{counts[t.id]}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-        <div className="card-pro p-4 text-sm text-ink-muted">
-          <h3 className="mb-1.5 font-semibold text-ink">Who answers</h3>
-          <p>Each question goes to three alumni whose college, company, field or city fits. If nobody answers in three days, two more get it.</p>
-          <p className="mt-2">Nobody is sent more than three questions a week, so no one alum ends up with all of them. Alumni can answer anything on the board too.</p>
-        </div>
-      </aside>
-    </section>
-  );
-}
-
-function QuestionThread({ q, canAnswer, me, onBack, onDone }) {
-  const answers = [...q.answers].sort((a, b) => (b.helpful ? 1 : 0) - (a.helpful ? 1 : 0));
-  const hints = TAG_KEYS.map(k => q.tags?.[k] && tagLabel(k, q.tags[k])).filter(Boolean);
-  const backRef = useRef(null);
-  useEffect(() => { backRef.current?.focus(); }, []);
-  return (
-    <section className="max-w-3xl space-y-5">
-      <button ref={backRef} type="button" onClick={onBack} className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink">
-        <ArrowLeft className="w-4 h-4" aria-hidden="true" /> All questions
-      </button>
-      <header className="border-b border-rule pb-5">
-        <h3 className="font-sans text-2xl font-semibold leading-snug tracking-normal text-ink">{q.question}</h3>
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <TopicTag id={q.tags?.topic} />
-          {hints.map(h => <span key={h} className="rounded-full bg-sunken px-2.5 py-0.5 text-[12.5px] text-ink-muted">{h}</span>)}
-          <span className="text-[12.5px] text-ink-faint">Asked by a {q.askerLabel.replace(/^Class/, 'class')} · {when(q.createdAt)}</span>
-        </div>
-      </header>
-
-      <h4 className="text-sm font-semibold text-ink">{answers.length ? plural(answers.length, 'answer') : 'No answers yet'}</h4>
-      {answers.length === 0 && <p className="text-ink-muted">It went to a few alumni whose paths fit. Answers show up here.</p>}
-      <ul className="space-y-4">
-        {answers.map(a => (
-          <li key={a.alumId} className={`card-pro p-5 ${a.helpful ? 'border-good!' : ''}`}>
-            {a.helpful && (
-              <p className="mb-3 flex items-center gap-1.5 text-sm font-medium text-good">
-                <Check className="w-4 h-4" strokeWidth={2.5} aria-hidden="true" /> The asker found this helpful
-              </p>
-            )}
-            <AnswerBody a={a} />
-          </li>
-        ))}
-      </ul>
-      {canAnswer && (
-        <div className="card-pro p-5">
-          <p className="text-sm font-semibold text-ink">Your answer</p>
-          <AnswerForm q={q} me={me} onDone={onDone} compact />
-        </div>
-      )}
-    </section>
-  );
-}
-
-/* ---------------------------------------------------------------- Inbox */
-
-function Inbox({ ready, inbox, me, candidates, answeredByMe, onDone }) {
-  const [note, setNote] = useState('');
-  // Sorted once on arrival, so a question you answer stays put (and plays its
-  // check) instead of jumping to the answered list.
-  const [doneAtStart] = useState(() => new Set(inbox.filter(answeredByMe).map(q => q.id)));
-  const open = inbox.filter(q => !doneAtStart.has(q.id));
-  const done = inbox.filter(q => doneAtStart.has(q.id));
-
-  const pass = async (q) => {
+// Runs one action at a time: `busy` while it's going, `error` if it's refused.
+function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (action) => {
+    setBusy(true);
+    setError('');
     try {
-      await passQuestion(q.id, me?.id, candidates);
-      setNote('Passed on. It went to another Chap.');
+      return await action();
     } catch (err) {
-      setNote(`Couldn't pass it on: ${err.message}`);
+      setError(err.message);
+      return undefined;
+    } finally {
+      setBusy(false);
     }
-    onDone();
+  };
+  return { busy, error, run };
+}
+
+// Ctrl or Cmd + Enter sends; Enter alone starts a new line.
+const sendOnEnter = (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.currentTarget.form.requestSubmit(); }
+};
+
+/* ------------------------------------------------------ For alumni: queue */
+
+function Queue({ isStudent, waiting, answered, me, candidates, onDone }) {
+  const [skipped, setSkipped] = useState([]);
+  const [done, setDone] = useState(null); // 'answered' | a note after passing one on
+  const [moved, setMoved] = useState(false); // past the first question, so focus follows
+  // Skipping puts an alum's question at the back; a student's is just hidden.
+  const queue = [...waiting.filter(q => !skipped.includes(q.id)), ...(isStudent ? [] : waiting.filter(q => skipped.includes(q.id)))];
+  const q = queue[0];
+  const helped = answered.filter(x => x.answers.some(a => a.alumId === String(me?.id) && a.helpful)).length;
+
+  if (!q && !done) return null;
+  const why = q ? (q.tags?.why?.[String(me?.id)] || []).map(r => reasonText(r, true)).filter(Boolean) : [];
+
+  return (
+    <section aria-labelledby="ask-queue" className="card-pro overflow-hidden border-l-4! border-l-westlake-red! p-5 sm:p-6">
+      <AnimatePresence mode="wait" initial={false}>
+        {done ? (
+          <motion.div key="done" variants={fadeUp} initial="hidden" animate="show" exit="exit" className="flex flex-wrap items-center gap-x-4 gap-y-3">
+            <span className="relative inline-flex">
+              <SuccessCheck size={28} className="text-good" />
+              {done === 'answered' && <DiamondBurst delay={0.15} rx={34} ry={28} />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <Landing id="ask-queue" className="font-sans text-lg font-semibold tracking-normal text-ink outline-none">
+                {done === 'answered' ? 'Answer sent. Thank you!' : done}
+              </Landing>
+              <p className="text-sm text-ink-muted">
+                {done === 'answered' && `That's ${plural(answered.length, 'question')} you've answered${helped ? `, and ${helped} marked helpful` : ''}. `}
+                {!q && 'Nothing else is waiting for you.'}
+              </p>
+            </div>
+            {q && (
+              <button type="button" onClick={() => { setMoved(true); setDone(null); }} className="btn btn-primary">
+                <span>Next question</span> <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+            )}
+          </motion.div>
+        ) : (
+          <motion.div key={q.id} variants={fadeUp} initial="hidden" animate="show" exit="exit">
+            <p className="text-sm font-semibold text-action-text">
+              {isStudent ? 'A question for Westlake students' : waiting.length === 1 ? 'A question for you' : `${waiting.length} questions for you`}
+            </p>
+            <Landing focus={moved} id="ask-queue" className="mt-1.5 font-sans text-xl font-semibold leading-snug tracking-normal text-ink outline-none">{q.question}</Landing>
+            <p className="mt-1.5 text-sm text-ink-muted">
+              {q.askerLabel}, {when(q.createdAt)}{why.length > 0 && `. Sent to you because ${why.slice(0, 2).map(w => w.replace(/^You/, 'you')).join(' and ')}.`}
+            </p>
+            <AnswerForm
+              q={q}
+              me={me}
+              isStudent={isStudent}
+              onDone={() => { setDone('answered'); onDone(); }}
+              onPass={isStudent ? null : async () => {
+                const before = q.routedTo.length;
+                const after = await passQuestion(q.id, me?.id, candidates);
+                setDone(after && after.routedTo.length >= before ? 'Passed on to another Chap.' : 'Passed on.');
+                onDone();
+              }}
+              onSkip={isStudent || waiting.length > 1 ? () => { setMoved(true); setSkipped(s => [...s.filter(id => id !== q.id), q.id]); } : null}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+function AnswerForm({ q, me, isStudent, autoFocus = false, onDone, onPass, onSkip }) {
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState(true);
+  const { busy, error, run } = useAction();
+  const id = `ans-${q.id}`;
+
+  const send = (e) => {
+    e.preventDefault();
+    if (!text.trim() || busy) return;
+    run(async () => { await answerQuestion(q.id, { alum: me, text, openToConnect: open && !isStudent, isStudent, sample: q.sample ? q : null }); onDone(); });
   };
 
   return (
-    <section className="space-y-4 max-w-3xl">
-      <p className="text-ink-muted">Questions sent to you because something in your profile fits. Answer what you can and pass on the rest.</p>
-      <p role="status" className="text-sm text-good">{note}</p>
-      {!ready ? (
-        <QuestionSkeletons label="Loading questions for you" />
-      ) : inbox.length === 0 ? (
-        <div className="flex items-center gap-4 max-w-xl">
-          <Warbler className="w-20" />
-          <p className="text-ink-muted">Nothing yet. When someone asks about your college, your field or your city, the question lands here.</p>
+    <form onSubmit={send} className="mt-4 space-y-3">
+      <label htmlFor={id} className="sr-only">Your answer</label>
+      <textarea
+        id={id}
+        rows={3}
+        autoFocus={autoFocus}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={sendOnEnter}
+        aria-describedby={`${id}-help`}
+        className="input [field-sizing:content] min-h-24"
+        placeholder={q.tags?.audience ? 'Two or three sentences is plenty. What comes to mind?' : "Two or three sentences is plenty. What do you wish you'd known?"}
+      />
+      {!isStudent && (
+        <label className="flex items-start gap-2.5 text-sm text-ink">
+          <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>I'm happy to connect <span className="text-ink-muted">(if they say yes, you'll each see the other's contact details)</span></span>
+        </label>
+      )}
+      {error && <p role="alert" className="text-sm font-medium text-bad">Couldn't do that: {error}</p>}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
+        <button type="submit" disabled={busy || !text.trim()} className="btn btn-primary">
+          <Send className="w-4 h-4" aria-hidden="true" /> <span>{busy ? 'Sending…' : 'Send answer'}</span>
+        </button>
+        {onPass && (
+          <button type="button" disabled={busy} onClick={() => run(onPass)} className="btn btn-ghost">
+            <Forward className="w-4 h-4" aria-hidden="true" /> <span>Pass it on</span>
+          </button>
+        )}
+        {onSkip && <button type="button" onClick={onSkip} className="btn btn-ghost"><span>Skip for now</span></button>}
+        <p id={`${id}-help`} className="w-full text-sm text-ink-muted">
+          {isStudent ? `Everyone on ChapConnect can read this. You're shown as “${studentLabel(me?.gradYear)}”, not by name.`
+            : q.tags?.public !== false ? 'Everyone on ChapConnect can read your answer, with your name and class year.' : 'Only the person who asked sees your answer.'}
+          {!isStudent && q.askerLabel?.includes('student') && ' Keep it about school, college and careers.'}
+        </p>
+      </div>
+    </form>
+  );
+}
+
+/* ------------------------------------------------------------------ Ask */
+
+// The three ways to ask, and what each one says.
+const MODES = [
+  { id: 'advice', label: 'Get advice', Icon: Lightbulb, title: () => 'What do you want to know?' },
+  { id: 'westlake', label: 'Westlake memories', Icon: History, title: (student) => (student ? 'What do you want to know about Westlake back then?' : 'What do you want to reminisce about?') },
+  { id: 'students', label: 'Ask students', Icon: GraduationCap, title: (student) => (student ? 'What do you want to ask other students?' : 'What do you want to ask students at Westlake now?') },
+];
+
+function Composer({ profile, isStudent, candidates, library, onAsked, onShowAll }) {
+  const [mode, setMode] = useState('advice');
+  const [page, setPage] = useState(0);          // which starters are showing
+  const [text, setText] = useState('');
+  const [aim, setAim] = useState({});          // only what the asker changed; the rest is read from the question
+  const [aiming, setAiming] = useState(false);
+  const [share, setShare] = useState(true);
+  const [anonymous, setAnonymous] = useState(true);
+  const [short, setShort] = useState(false);
+  const [sent, setSent] = useState(null);
+  const { busy, error, run } = useAction();
+  const boxRef = useRef(null);
+  const uid = useId();
+
+  const audience = mode === 'advice' ? '' : mode;
+  const toStudents = mode === 'students';
+  const ideas = useMemo(() => starterQuestions(profile, isStudent, candidates, mode), [profile, isStudent, candidates, mode]);
+  const starters = ideas.length > 3 ? [0, 1, 2].map(i => ideas[(page * 3 + i) % ideas.length]) : ideas;
+  const traits = useMemo(() => askerTraits(profile, isStudent), [profile, isStudent]);
+
+  // Typing stays snappy; the matching below catches up a beat later.
+  const typed = useDeferredValue(text);
+  const enough = typed.trim().length >= MIN;
+  const detected = useMemo(() => detectTags(typed, candidates), [typed, candidates]);
+  // Colleges, jobs and cities steer advice; the other two go by Westlake ties.
+  const tags = audience ? { audience } : Object.fromEntries(AIM_KEYS.map(k => [k, aim[k] ?? detected[k] ?? '']));
+  const tagKey = Object.values(tags).join('|');
+  const recipients = useMemo(
+    () => (enough ? pickRecipients({ question: typed, tags }, candidates, { asker: traits }) : []),
+    // tagKey stands in for tags, which is rebuilt every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enough, typed, tagKey, candidates, traits],
+  );
+  const matches = useMemo(() => (typed.trim().length > 2 ? searchQuestions(typed, library.filter(q => q.answers.length)) : []), [typed, library]);
+  const strong = !!audience || recipients.some(r => r.s > 1);
+  // Members under 18 always ask anonymously; everyone else can choose.
+  const canName = canShowName(profile, isStudent);
+  const label = `“${askerLabel(profile, isStudent, canName && !anonymous)}”`;
+
+  const use = (starter) => {
+    setText(starter);
+    setShort(false);
+    const box = boxRef.current;
+    box?.focus();
+    requestAnimationFrame(() => box?.setSelectionRange(starter.length, starter.length));
+  };
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (busy) return;
+    if (text.trim().length < MIN) { setShort(true); boxRef.current?.focus(); return; }
+    run(async () => {
+      const q = await askQuestion({ asker: profile || {}, question: text, tags, candidates, isStudent, share, named: canName && !anonymous });
+      setSent({ n: q.routedTo.length, toStudents: !!toStudents, names: candidates.filter(c => q.routedTo.includes(String(c.id))).map(c => first(c.name)) });
+      setText('');
+      setAim({});
+      setAiming(false);
+      setAnonymous(true);
+      onAsked();
+    });
+  };
+
+  if (sent) {
+    return (
+      <section className="card-pro p-5 sm:p-6" aria-labelledby={`${uid}-sent`}>
+        <div className="flex items-start gap-4">
+          <span className="relative inline-flex">
+            <SuccessCheck size={32} className="text-good" />
+            <DiamondBurst delay={0.15} rx={40} ry={32} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <Landing id={`${uid}-sent`} className="font-sans text-lg font-semibold tracking-normal text-ink outline-none">
+              {sent.toStudents ? 'Posted for Westlake students' : sent.n ? `Sent to ${nameList(sent.names)}` : 'Question posted'}
+            </Landing>
+            <p className="mt-1 text-ink-muted">
+              {sent.toStudents ? 'Any student here can answer. Answers show up below, under Your questions.'
+                : sent.n ? "Answers show up below, under Your questions. If nobody answers in three days, we'll ask two more alumni." : "There's no one to send it to yet. It's below, under Your questions, and answers will show up there."}
+            </p>
+            <button type="button" onClick={() => { setSent(null); requestAnimationFrame(() => boxRef.current?.focus()); }} className="btn btn-secondary mt-4">
+              <MessageCircleQuestion className="w-4 h-4" aria-hidden="true" /> <span>Ask another</span>
+            </button>
+          </div>
         </div>
+      </section>
+    );
+  }
+
+  const goes = plural(recipients.length, 'Chap');
+  const canShare = !toStudents;
+  return (
+    <form onSubmit={submit} noValidate className="card-pro p-5 sm:p-6">
+      <div role="group" aria-label="Who to ask" className="ask-modes">
+        {MODES.map(({ id, label: name, Icon }) => (
+          <button key={id} type="button" aria-pressed={mode === id} onClick={() => { setMode(id); setPage(0); setAiming(false); }}>
+            <Icon className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" /> <span>{name}</span>
+          </button>
+        ))}
+      </div>
+      <label htmlFor={`${uid}-q`} className="mt-5 block text-lg font-semibold text-ink">{MODES.find(m => m.id === mode).title(isStudent)}</label>
+      <textarea
+        ref={boxRef}
+        id={`${uid}-q`}
+        rows={2}
+        value={text}
+        onChange={(e) => { setText(e.target.value); setShort(false); }}
+        onKeyDown={sendOnEnter}
+        aria-invalid={short || undefined}
+        aria-describedby={short ? `${uid}-short` : `${uid}-who`}
+        className="input mt-2.5 min-h-[4.75rem] text-[17px]! leading-relaxed [field-sizing:content]"
+        placeholder="Type your question"
+      />
+      {short && <p id={`${uid}-short`} role="alert" className="mt-2 text-sm font-medium text-bad">Write a full question so people know what you mean.</p>}
+
+      {!text.trim() && starters.length > 0 && (
+        <div className="mt-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-sm text-ink-muted">Ideas for you</p>
+            {ideas.length > 3 && (
+              <button type="button" onClick={() => setPage(n => n + 1)} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink">
+                <Shuffle className="h-4 w-4" aria-hidden="true" /> More ideas
+              </button>
+            )}
+          </div>
+          <ul className="mt-1 flex flex-wrap gap-2">
+            {starters.map((s, i) => (
+              <li key={s} className={`max-w-full ${i > 1 ? 'hidden sm:block' : ''}`}><button type="button" onClick={() => use(s)} className="ask-starter">{s}</button></li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {matches.length > 0 && (
+        <section className="mt-5" aria-label="Already answered">
+          <h3 className="flex items-center gap-2 font-sans text-sm font-semibold tracking-normal text-ink"><Search className="w-4 h-4" aria-hidden="true" /> Already answered</h3>
+          <ul className="mt-2 divide-y divide-rule rounded-md border border-rule">
+            {matches.slice(0, 2).map(q => (
+              <li key={q.id}>
+                <details className="group">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-3.5 py-2.5 text-[15px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 flex-1">{q.question}</span>
+                    <span className="shrink-0 text-sm font-normal text-ink-muted">{plural(q.answers.length, 'answer')}</span>
+                    <ChevronDown className="w-4 h-4 shrink-0 text-ink-faint transition-transform group-open:rotate-180" aria-hidden="true" />
+                  </summary>
+                  <div className="space-y-4 px-3.5 pb-4 pt-1">{q.answers.map(a => <Answer key={a.alumId} a={a} />)}</div>
+                </details>
+              </li>
+            ))}
+          </ul>
+          {matches.length > 2 && <button type="button" onClick={() => onShowAll(text)} className="mt-1 min-h-11 cursor-pointer text-sm font-medium text-action-text underline underline-offset-4">See all {matches.length}</button>}
+        </section>
+      )}
+
+      {enough && recipients.length > 0 && (
+        <section className="mt-5" aria-label="Who gets your question">
+          <h3 className="font-sans text-sm font-semibold tracking-normal text-ink">Goes to</h3>
+          {!strong && <p className="mt-0.5 text-sm text-ink-muted">No close match yet. Name a college, job or city to reach the right people.</p>}
+          <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+            {recipients.map(({ c, reasons }) => (
+              <li key={c.id} className="flex items-center gap-2.5 rounded-md border border-rule p-2.5">
+                <InitialsAvatar name={c.name} seed={c.id || c.name} size={34} />
+                <div className="min-w-0 text-sm leading-snug">
+                  <p className="font-semibold text-ink"><ChapName id={c.id}>{first(c.name)}</ChapName> <ClassBadge year={c.gradYear} className="ml-0.5" /></p>
+                  <p className="text-[13px] text-ink-muted line-clamp-2">{reasons.length ? reasonText(reasons[0]) : [c.primaryCareer, c.company].filter(Boolean).join(' at ')}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="sr-only" role="status">{enough && recipients.length ? `Goes to ${goes}` : ''}</p>
+
+      {enough && !audience && (
+        <div>
+          <button type="button" aria-expanded={aiming} aria-controls={`${uid}-aim`} onClick={() => setAiming(v => !v)} className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink">
+            Change who gets it <ChevronDown className={`w-4 h-4 transition-transform ${aiming ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
+          {aiming && (
+            <div id={`${uid}-aim`} className="grid gap-4 pb-2 sm:grid-cols-2">
+              <div>
+                <label htmlFor={`${uid}-college`} className="label">Went to</label>
+                <Autocomplete id={`${uid}-college`} name="college" value={tags.college} onChange={(e) => setAim(t => ({ ...t, college: e.target.value }))} suggestions={COLLEGES} placeholder="Any college" />
+              </div>
+              <div>
+                <label htmlFor={`${uid}-field`} className="label">Works in</label>
+                <select id={`${uid}-field`} className="input cursor-pointer" value={tags.field} onChange={(e) => setAim(t => ({ ...t, field: e.target.value }))}>
+                  <option value="">Any field</option>
+                  {Object.entries(INDUSTRIES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+              <div>
+                <label htmlFor={`${uid}-company`} className="label">Works at</label>
+                <input id={`${uid}-company`} className="input" value={tags.company} onChange={(e) => setAim(t => ({ ...t, company: e.target.value }))} placeholder="Any company" />
+              </div>
+              <div>
+                <label htmlFor={`${uid}-city`} className="label">Lives in</label>
+                <input id={`${uid}-city`} className="input" value={tags.city} onChange={(e) => setAim(t => ({ ...t, city: e.target.value }))} placeholder="Any city" />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && <p role="alert" className="mt-3 text-sm font-medium text-bad">{error}</p>}
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-rule pt-4">
+        <div className="min-w-[15rem] flex-1 text-sm text-ink-muted">
+          <div className="space-y-2.5">
+            {canName ? (
+              <label id={`${uid}-who`} className="flex cursor-pointer items-start gap-2.5">
+                <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0" />
+                <span><span className="font-medium text-ink">Remain anonymous</span><span className="block" aria-live="polite">You'll show as {label}.</span></span>
+              </label>
+            ) : <p id={`${uid}-who`}>You'll show as {label}, not by name.</p>}
+            {canShare && text.trim() && (
+              <label className="flex cursor-pointer items-center gap-2.5 font-medium text-ink">
+                <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} className="h-4 w-4 shrink-0" />
+                Let others read the answers
+              </label>
+            )}
+            {toStudents && <p>Every student here can answer, and everyone can read it.{!isStudent && " Keep it about Westlake, college and careers, and don't ask for personal details."}</p>}
+          </div>
+        </div>
+        <button type="submit" disabled={busy} className="btn btn-primary btn-lg w-full sm:w-auto">
+          <Send className="w-4 h-4" aria-hidden="true" />
+          <span>{busy ? 'Sending…' : toStudents ? 'Ask students' : enough && recipients.length ? `Ask ${goes}` : 'Ask'}</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/* ------------------------------------------------------- Your questions */
+
+function MyQuestions({ mine, candidates, onDone }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? mine : mine.slice(0, 3);
+  return (
+    <section aria-labelledby="ask-mine">
+      <h3 id="ask-mine" className="font-heading text-2xl text-ink">Your questions</h3>
+      <ul className="card-pro mt-3 divide-y divide-rule overflow-hidden">
+        {shown.map(q => <MyQuestion key={q.id} q={q} candidates={candidates} onDone={onDone} />)}
+      </ul>
+      {mine.length > shown.length && <button type="button" onClick={() => setAll(true)} className="btn btn-secondary btn-sm mt-3">Show all {mine.length}</button>}
+    </section>
+  );
+}
+
+function MyQuestion({ q, candidates, onDone }) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const { busy, error, run } = useAction();
+  const fresh = newAnswers(q);
+  const n = q.answers.length;
+  const names = q.routedTo.map(id => candidates.find(c => String(c.id) === String(id))).filter(Boolean).map(c => first(c.name));
+
+  const toggle = () => {
+    if (!open && fresh) { markSeen(q); onDone(); }
+    setOpen(!open);
+  };
+  const toStudents = q.tags?.audience === 'students';
+  const status = n > 0 ? plural(n, 'answer')
+    : toStudents ? 'Open to every student'
+    : names.length ? `Waiting on ${nameList(names)}`
+      : q.routedTo.length ? `Sent to ${plural(q.routedTo.length, 'Chap')}` : 'No alumni matched yet';
+
+  const text = (
+    <span className="min-w-0 flex-1">
+      <span className="ask-question">{q.question}</span>
+      <span className="mt-1 block text-sm text-ink-muted">
+        {fresh > 0 && <span className="mr-2 inline-block rounded-full bg-westlake-red px-2.5 py-0.5 text-[13px] font-semibold text-white">{plural(fresh, 'new answer')}</span>}
+        {fresh > 0 && fresh === n ? '' : `${status} · `}{when(q.createdAt)}{q.tags?.public === false && ' · Private'}
+      </span>
+    </span>
+  );
+  if (!n) return <li className="px-4 py-3.5 sm:px-5">{text}</li>;
+
+  return (
+    <li>
+      <button type="button" onClick={toggle} aria-expanded={open} aria-controls={panel} className="ask-row">
+        {text}
+        <ChevronDown className={`mt-0.5 w-5 h-5 shrink-0 text-ink-faint transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <ul id={panel} className="tab-in space-y-5 px-4 pb-5 pt-1 sm:px-5">
+          {q.answers.map(a => (
+            <li key={a.alumId}>
+              <Answer a={a}>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button type="button" disabled={busy} aria-pressed={!!a.helpful} onClick={() => run(async () => { await markHelpful(q.id, a.alumId); onDone(); })} className="chip">
+                    <ThumbsUp className="w-4 h-4" aria-hidden="true" /> This helped
+                  </button>
+                  {a.openToConnect && !isConnected(q, a) && (
+                    <button type="button" disabled={busy} onClick={() => run(async () => { await acceptConnect(q.id, a.alumId); onDone(); })} className="btn btn-secondary btn-sm">
+                      <Handshake className="w-4 h-4" aria-hidden="true" /> <span>Connect with {first(a.alumName)}</span>
+                    </button>
+                  )}
+                </div>
+                {a.openToConnect && !isConnected(q, a) && <p className="mt-2 text-sm text-ink-muted">If you connect, you and {first(a.alumName)} see each other's contact details.</p>}
+                {isConnected(q, a) && (
+                  <RevealedContact targetId={a.alumId} fallback={a.alumContact}>
+                    {({ contact }) => <p className="mt-2 flex items-start gap-1.5 text-sm font-medium text-good"><Handshake className="mt-0.5 w-4 h-4 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">Connected. Reach {first(a.alumName)} at {contact || 'the contact on their profile'}.</span></p>}
+                  </RevealedContact>
+                )}
+              </Answer>
+            </li>
+          ))}
+          {error && <li role="alert" className="text-sm font-medium text-bad">Couldn't do that: {error}</li>}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/* ----------------------------------------------------------------- Feed */
+
+function Feed({ ref, ready, library, find, onClearFind, canAnswer, isStudent, me, onDone }) {
+  const [topic, setTopic] = useState('');
+  const [limit, setLimit] = useState(PAGE);
+
+  const open = library.filter(q => !q.answers.length && canAnswer(q));
+  const chips = [
+    { id: '', label: 'All' },
+    ...(open.length ? [{ id: 'open', label: `Needs an answer (${open.length})` }] : []),
+    ...TOPICS.filter(t => library.some(q => q.tags?.topic === t.id)).map(t => ({ id: t.id, label: t.label })),
+  ];
+  const pool = find ? searchQuestions(find, library) : library;
+  const active = chips.some(c => c.id === topic) ? topic : '';
+  const results = pool.filter(q => !active || (active === 'open' ? open.includes(q) : q.tags?.topic === active));
+
+  return (
+    <section aria-labelledby="ask-feed" className="scroll-mt-28 outline-none" ref={ref} tabIndex={-1}>
+      <h3 id="ask-feed" className="font-heading text-2xl text-ink">What other Chaps are asking</h3>
+
+      {!ready ? (
+        <div className="card-pro mt-3 space-y-3 p-5" aria-busy="true" aria-label="Loading questions">
+          <Skeleton className="h-4 w-4/5" /><Skeleton className="h-3 w-3/5" /><Skeleton className="h-4 w-3/4" />
+        </div>
+      ) : library.length === 0 ? (
+        <p className="mt-2 text-ink-muted">Nothing here yet. Questions people choose to share, and their answers, will show up here.</p>
       ) : (
         <>
-          {open.length > 0 && (
-            <ul className="space-y-4">
-              {open.map(q => <InboxItem key={q.id} q={q} me={me} onDone={onDone} onPass={() => pass(q)} />)}
-            </ul>
+          {find ? (
+            <p className="mt-3 flex flex-wrap items-center gap-x-3 text-ink-muted" role="status">
+              <span>{plural(results.length, 'question')} like “{find.trim()}”</span>
+              <button type="button" onClick={onClearFind} className="min-h-11 cursor-pointer font-medium text-action-text underline underline-offset-4">Show all</button>
+            </p>
+          ) : library.length > 4 && chips.length > 2 && (
+            <div role="group" aria-label="Filter questions" className="ask-chips">
+              {chips.map(c => (
+                <button key={c.id} type="button" aria-pressed={active === c.id} onClick={() => { setTopic(c.id); setLimit(PAGE); }} className="chip shrink-0">{c.label}</button>
+              ))}
+            </div>
           )}
-          {done.length > 0 && (
-            <>
-              <h3 className="pt-4 font-heading text-2xl text-ink">You answered</h3>
-              <ul className="space-y-4">
-                {done.map(q => <InboxItem key={q.id} q={q} me={me} onDone={onDone} />)}
-              </ul>
-            </>
-          )}
+          <ul className="card-pro mt-3 divide-y divide-rule overflow-hidden">
+            {results.slice(0, limit).map(q => <FeedItem key={q.id} q={q} canAnswer={canAnswer(q)} isStudent={isStudent} me={me} onDone={onDone} />)}
+          </ul>
+          {results.length > limit && <button type="button" onClick={() => setLimit(l => l + PAGE)} className="btn btn-secondary btn-sm mt-3">Show more</button>}
         </>
       )}
     </section>
   );
 }
 
-function InboxItem({ q, me, onDone, onPass }) {
-  const existing = q.answers.find(a => a.alumId === String(me?.id));
-  const why = (q.tags?.why?.[String(me?.id)] || []).map(r => reasonText(r, true)).filter(Boolean);
-  const hints = TAG_KEYS.map(k => q.tags?.[k] && tagLabel(k, q.tags[k])).filter(Boolean);
-  const others = q.answers.filter(a => a.alumId !== String(me?.id)).length;
-  const connected = existing && isConnected(q, existing);
-  // Set when you answer here, so the burst plays for a new answer only.
-  const [justAnswered, setJustAnswered] = useState(false);
+function FeedItem({ q, canAnswer, isStudent, me, onDone }) {
+  const [open, setOpen] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const panel = useId();
+  const answers = [...q.answers].sort((a, b) => (b.helpful ? 1 : 0) - (a.helpful ? 1 : 0));
+  const top = answers[0];
+  const meta = [q.askerLabel, when(q.createdAt), q.sample && 'Example'].filter(Boolean).join(' · ');
+  const answerIt = canAnswer && (writing
+    ? <AnswerForm q={q} me={me} isStudent={isStudent} autoFocus onDone={() => { setWriting(false); setOpen(true); onDone(); }} />
+    : (
+      <button type="button" onClick={() => { setWriting(true); if (top) setOpen(true); }} className="ask-answer">
+        <PenLine className="h-4 w-4" aria-hidden="true" /> Answer
+        <span className="sr-only"> “{q.question}”</span>
+      </button>
+    ));
 
+  if (!top) {
+    return (
+      <li data-q={q.id} className="px-4 py-4 sm:px-5">
+        <p className="ask-question">{q.question}</p>
+        <p className="mt-1 text-sm text-ink-muted">No answers yet · {meta}</p>
+        {answerIt}
+      </li>
+    );
+  }
   return (
-    <li className="blk cut p-5">
-      <p className="flex items-start gap-1.5 text-xs text-ink-faint">
-        <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>{[q.askerLabel, when(q.createdAt), TOPIC_LABEL[q.tags?.topic], ...hints].filter(Boolean).join(' · ')}</span>
-      </p>
-      <p className="mt-1 font-medium text-ink">{q.question}</p>
-      {!existing && why.length > 0 && <p className="mt-1.5 text-sm text-ink-muted">Sent to you because: {why.join(' · ')}.</p>}
-      {!existing && others > 0 && <p className="mt-1 text-sm text-ink-muted">{plural(others, 'other Chap has', 'other Chaps have')} answered.</p>}
-      <AnimatePresence mode="wait" initial={false}>
-        {existing ? (
-          <motion.div key="answered" variants={fadeUp} initial="hidden" animate="show" exit="exit" className="mt-3 border-t border-rule pt-3 text-sm">
-            <p className="flex items-center gap-1.5 text-ink-muted">
-              <span className="relative inline-flex">
-                <SuccessCheck size={16} className="text-good" delay={0.1} />
-                {justAnswered && <DiamondBurst delay={0.15} rx={30} ry={24} />}
-              </span>
-              You answered:
-            </p>
-            <p className="mt-1 text-ink whitespace-pre-line">{existing.text}</p>
-            {existing.helpful && <p className="mt-2 flex items-center gap-1.5 text-good"><ThumbsUp className="w-3.5 h-3.5" aria-hidden="true" /> They marked your answer as helpful.</p>}
-            {connected && (
-              <RevealedContact fn="asker_contact" args={{ p_question: q.id }} fallback={q.askerEmail}>
-                {({ contact }) => <p className="mt-2 text-good">They'd like to connect. Reach them at {contact || 'the contact on their profile'}.</p>}
-              </RevealedContact>
-            )}
-          </motion.div>
-        ) : (
-          <motion.div key="form" variants={fadeUp} initial="hidden" animate="show" exit="exit">
-            <AnswerForm q={q} me={me} onDone={() => { setJustAnswered(true); onDone(); }} onPass={onPass} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+    <li data-q={q.id}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={panel} className="ask-row">
+        <span className="min-w-0 flex-1">
+          <span className="ask-question">{q.question}</span>
+          {!open && <span className="mt-1.5 text-[15px] leading-relaxed text-ink-muted line-clamp-2"><span className="font-medium text-ink">{first(top.alumName)}:</span> {top.text}</span>}
+          <span className="mt-1.5 block text-sm text-ink-muted">
+            {top.helpful && <Check className="mr-1 inline-block h-4 w-4 align-[-3px] text-good" strokeWidth={2.5} aria-hidden="true" />}
+            {plural(answers.length, 'answer')}{top.helpful && <span className="sr-only">, one marked helpful</span>} · {meta}
+          </span>
+        </span>
+        <ChevronDown className={`mt-0.5 w-5 h-5 shrink-0 text-ink-faint transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div id={panel} className="tab-in px-4 pb-5 pt-1 sm:px-5">
+          <ul className="space-y-5">{answers.map(a => <li key={a.alumId}><Answer a={a} /></li>)}</ul>
+        </div>
+      )}
+      {answerIt && <div className={`px-4 sm:px-5 ${writing ? 'pb-5' : 'relative -mt-4 w-fit pb-1'}`}>{answerIt}</div>}
     </li>
   );
 }
 
-function AnswerForm({ q, me, onDone, onPass, compact = false }) {
-  const [text, setText] = useState('');
-  const [open, setOpen] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+/* ---------------------------------------------------- Answers you gave */
 
-  const send = async (e) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    setBusy(true);
-    setError('');
-    try {
-      await answerQuestion(q.id, { alum: me, text, openToConnect: open });
-    } catch (err) {
-      setError(`Couldn't send your answer: ${err.message}`);
-      setBusy(false);
-      return;
-    }
-    setBusy(false);
-    onDone();
-  };
-
-  const id = `ans-${q.id}`;
+function Answered({ items, myId }) {
+  const given = items.map(q => ({ q, a: q.answers.find(a => a.alumId === myId) }));
+  const helped = given.filter(x => x.a.helpful).length;
+  const connected = given.filter(x => isConnected(x.q, x.a));
   return (
-    <form onSubmit={send} className="mt-3 space-y-3">
-      {error && <p role="alert" className="text-sm font-medium text-bad">{error}</p>}
-      <label htmlFor={id} className="sr-only">Your answer</label>
-      <textarea
-        id={id}
-        rows={compact ? 3 : 4}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        aria-describedby={`${id}-help`}
-        className="input"
-        placeholder="What worked for you, and what would you do differently?"
-      />
-      <p id={`${id}-help`} className="text-sm text-ink-muted">
-        {q.tags?.public !== false ? 'The asker shared this question, so other Chaps can read your answer with your name and class year.' : 'Only the asker sees your answer.'}
-      </p>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-ink">
-          <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} className="w-4 h-4" />
-          Happy to connect if they want to
-        </label>
-        <div className="flex flex-wrap gap-2">
-          {onPass && (
-            <button type="button" onClick={onPass} className="btn btn-ghost btn-sm">
-              <Forward className="w-4 h-4" aria-hidden="true" /> <span>Pass to another Chap</span>
-            </button>
+    <section aria-labelledby="ask-given">
+      <h3 id="ask-given" className="font-heading text-2xl text-ink">Your answers</h3>
+      <p className="mt-1 text-ink-muted">You've answered {plural(items.length, 'question')}.{helped > 0 && ` ${helped} marked helpful.`}</p>
+      {connected.map(({ q }) => (
+        <RevealedContact key={q.id} fn="asker_contact" args={{ p_question: q.id }} fallback={q.askerEmail}>
+          {({ contact }) => (
+            <p className="mt-3 flex items-start gap-2 font-medium text-good">
+              <Handshake className="mt-0.5 w-5 h-5 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">Someone wants to connect about “{q.question}” Reach them at {contact || 'the contact on their profile'}.</span>
+            </p>
           )}
-          <button type="submit" disabled={busy || !text.trim()} className="btn btn-primary btn-sm">
-            <MessageCircleQuestion className="w-4 h-4" aria-hidden="true" /> <span>Send answer</span>
-          </button>
-        </div>
-      </div>
-    </form>
+        </RevealedContact>
+      ))}
+      <ul className="card-pro mt-3 divide-y divide-rule overflow-hidden">
+        {given.map(({ q, a }) => (
+          <li key={q.id}>
+            <details className="group">
+              <summary className="ask-row list-none [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 flex-1">
+                  <span className="ask-question">{q.question}</span>
+                  <span className="mt-1 flex items-center gap-1.5 text-sm text-ink-muted">
+                    {a.helpful && <><ThumbsUp className="w-4 h-4 text-good" aria-hidden="true" /> They said it helped ·</>} {when(a.at || q.createdAt)}
+                  </span>
+                </span>
+                <ChevronDown className="mt-0.5 w-5 h-5 shrink-0 text-ink-faint transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <p className="whitespace-pre-line px-4 pb-5 text-ink sm:px-5">{a.text}</p>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function HowItWorks({ isStudent }) {
+  return (
+    <details className="group border-t border-rule pt-2">
+      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+        How it works <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <ul className="max-w-[62ch] list-disc space-y-1.5 pl-5 pb-2 text-sm text-ink-muted">
+        <li>Advice goes to three alumni whose college, job, company or city fits. Memories go to Chaps from your years, teams and clubs. If nobody answers in three days, we ask two more.</li>
+        <li>Questions for students are open to every student here, and always public.</li>
+        <li>Alumni can answer any question on this page. Students can answer the ones about Westlake.</li>
+        <li>We spread questions out, so the same few people don't get them all.</li>
+        <li>With “Remain anonymous” on, people see your class year, not your name. Members under 18 are always anonymous when they ask, and students always are when they answer. {isStudent ? 'Leave out anything that would give away who you are, and never share your phone number or address.' : 'Leave out anything that would give away who you are.'}</li>
+        <li>You see each other's contact details only if you both agree to connect.</li>
+      </ul>
+    </details>
   );
 }

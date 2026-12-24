@@ -6,7 +6,7 @@ export const LEGAL = {
   operator: '',
   // Privacy, safety, parent and copyright requests all come here.
   contactEmail: 'kl93951@eanesisd.net',
-  effectiveDate: 'December 10, 2026',
+  effectiveDate: 'December 24, 2026',
   venue: 'Travis County, Texas',
   minimumAge: 13,
   // TODO: confirm. When false, the documents say ChapConnect is independent of

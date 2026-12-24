@@ -2,11 +2,22 @@ import { supabase, usingSupabase } from './supabaseClient.js';
 import { canonicalSchool } from './affinityTaxonomy.js';
 import { detectField } from './alumniMatchingEngine.js';
 import { INDUSTRIES, parseSmartQuery } from './smartSearch.js';
+import { ACTIVITY_GROUPS, CLASS_GROUPS, tagKey, toList } from './westlakeHighlights.js';
 
-// Ask a Chap: a student asks a question, it is routed to a handful of alumni
-// whose profiles fit, and answers come back through the app. The student is
-// shown to alumni only as "Class of 2027 student". Contact details are shared
-// only when both sides say yes for that particular answer.
+// Ask a Chap: someone asks a question, it is routed to a handful of Chaps
+// whose profiles fit, and answers come back through the app. Askers are shown
+// as "Class of 2027 student" unless they choose to give their name (members
+// under 18 can't). Contact details are shared only when both
+// sides say yes for that particular answer.
+//
+// A question has one of three audiences (tags.audience):
+//   none        advice from alumni
+//   'westlake'  memories, routed by shared teams, classes and class years
+//   'students'  for people at Westlake now. Not sent to anyone in particular:
+//               every student sees them, they are always public, and an answer
+//               shows the student's class year, not their name, and never
+//               offers to connect. No private line to a minor, and no way to
+//               pick one out.
 //
 // Persists to the `chap_questions` table (see supabase/alumni_platform.sql)
 // and falls back to localStorage when Supabase is unavailable.
@@ -96,15 +107,18 @@ async function server(fn, args) {
 //   public  false when the asker keeps the answers private (default: shared)
 //   why     { [alumId]: [{ k, v }] }, why each Chap was picked
 //   passed  alum ids who passed it on, so it is never routed back to them
+//   anonymous  false when the asker chose to show their name
+//   audience  'westlake' or 'students' (see the top of the file)
 export const TOPICS = [
-  { id: 'college', label: 'Applying to college', examples: ['How did you decide where to apply, and was it the right call?', 'What should I know before applying to UT Austin?'] },
-  { id: 'major', label: 'Picking a major', examples: ['Did your major matter for the job you have now?', 'How hard is it to switch majors after freshman year?'] },
-  { id: 'internship', label: 'Internships and first jobs', examples: ['How did you land your first internship?', 'What helped you most when looking for your first job?'] },
-  { id: 'field', label: 'What a job is like', examples: ['What does a normal week look like in your job?', 'What do you wish you had known before going into law?'] },
-  { id: 'city', label: 'Moving to a city', examples: ["What's it like moving to Denver without knowing anyone?", 'Where should I look for a first apartment in Dallas?'] },
-  { id: 'switch', label: 'Changing careers', examples: ['How did you move from teaching into tech?', 'Was going back to school worth it for your career change?'] },
+  { id: 'westlake', label: 'Memories' },
+  { id: 'students', label: 'Westlake now' },
+  { id: 'college', label: 'College' },
+  { id: 'major', label: 'Majors' },
+  { id: 'internship', label: 'Internships' },
+  { id: 'field', label: 'Jobs' },
+  { id: 'city', label: 'Cities' },
+  { id: 'switch', label: 'New careers' },
 ];
-export const TOPIC_LABEL = Object.fromEntries(TOPICS.map(t => [t.id, t.label]));
 
 const TOPIC_WORDS = [
   ['city', /\b(mov(e|ing) to|relocat|apartment|neighborhood|live in|living in)/],
@@ -140,6 +154,36 @@ const placeOf = (text, candidates) => {
   return { raw: String(text).toLowerCase().split(',')[0].trim() };
 };
 
+// Westlake teams, clubs and classes named in a question, longest first so
+// "marching band" wins over "band".
+const named = (groups) => {
+  const items = [...new Set(groups.flatMap(g => g.items))].sort((a, b) => b.length - a.length);
+  return (text) => items.find(i => new RegExp(`(^|[^a-z])${i.toLowerCase()}([^a-z]|$)`).test(String(text).toLowerCase())) || '';
+};
+const activityIn = named(ACTIVITY_GROUPS);
+const classIn = named(CLASS_GROUPS);
+const hasTag = (list, v) => !!v && (list || []).some(x => tagKey(x) === tagKey(v));
+
+/**
+ * Score people for a Westlake question: the team, club or class it names, then
+ * how close they were to the asker's years, then teams they share with them.
+ */
+function rankWestlake(question, asker, people) {
+  const did = activityIn(question);
+  const took = classIn(question);
+  return people.map(c => {
+    let s = 0;
+    const reasons = [];
+    if (hasTag(c.activities, did)) { s += 5; reasons.push({ k: 'activity', v: did }); }
+    if (hasTag(c.classes, took)) { s += 4; reasons.push({ k: 'class', v: took }); }
+    const shared = (asker.activities || []).find(x => x !== did && hasTag(c.activities, x));
+    if (shared) { s += 1; if (!reasons.length) reasons.push({ k: 'activity', v: shared }); }
+    const gap = asker.year && !asker.isStudent ? Math.abs((c.gradYear || 0) - asker.year) : 99;
+    if (gap <= 6) { s += gap <= 1 ? 3 : gap <= 3 ? 2 : 1; if (!reasons.length) reasons.push({ k: 'year', v: c.gradYear }); }
+    return { id: String(c.id), c, s, reasons };
+  }).sort((a, b) => b.s - a.s);
+}
+
 /**
  * Score alumni against a question's tags and words. A named college or
  * company counts a little more than a field or city, since it's the most
@@ -147,16 +191,21 @@ const placeOf = (text, candidates) => {
  * score and the reasons behind it ({ k: 'college' | 'field' | 'company' |
  * 'city' | 'major' | 'role' | 'open', v }), best first.
  */
-export function rankAlumni({ question = '', tags = {} }, candidates = []) {
+export function rankAlumni({ question = '', tags = {} }, candidates = [], asker = {}) {
+  const passed = new Set((tags.passed || []).map(String));
+  // Only people with an account can see a question: the imported alumni list
+  // (isRegisteredUser false) is for browsing.
+  const people = candidates.filter(c => c.isRegisteredUser !== false && !passed.has(String(c.id)) && !c.isStudent);
+  if (tags.audience) return rankWestlake(question, asker, people);
   const college = canonicalSchool(tags.college || '');
   const field = tags.field || detectField(question);
   const company = String(tags.company || '').toLowerCase().trim();
   const place = placeOf(tags.city, candidates);
   const qLow = String(question).toLowerCase();
   const words = qLow.split(/[^a-z]+/).filter(w => w.length > 4);
-  const skip = new Set((tags.passed || []).map(String));
+  const did = activityIn(question);
 
-  return candidates.filter(c => !c.isStudent && !skip.has(String(c.id))).map(c => {
+  return people.map(c => {
     let s = 0;
     const reasons = [];
     const school = college && (c.schools || []).find(x => canonicalSchool(x) === college);
@@ -174,6 +223,7 @@ export function rankAlumni({ question = '', tags = {} }, candidates = []) {
     const job = String(c.primaryCareer || '').toLowerCase();
     if (words.some(w => major.includes(w))) { s += 1; reasons.push({ k: 'major', v: c.primaryMajor }); }
     else if (words.some(w => job.includes(w))) { s += 1; reasons.push({ k: 'role', v: c.primaryCareer }); }
+    if (hasTag(c.activities, did)) { s += 2; reasons.push({ k: 'activity', v: did }); }
     if (c.openTo?.includes('career')) { s += 1; if (!reasons.length) reasons.push({ k: 'open' }); }
     return { id: String(c.id), c, s, reasons };
   }).sort((a, b) => b.s - a.s);
@@ -226,11 +276,12 @@ function workload(now = Date.now()) {
  *     company, same college) count less, so the asker hears different paths.
  * Returns [{ id, c, s, reasons }] like rankAlumni, in pick order.
  */
-export function pickRecipients(q, candidates, { count = ROUTE_TO, exclude = [], now = Date.now() } = {}) {
+export function pickRecipients(q, candidates, { count = ROUTE_TO, exclude = [], now = Date.now(), asker } = {}) {
+  if (q.tags?.audience === 'students') return []; // open to every student instead
   const skip = new Set(exclude.map(String));
-  const ranked = rankAlumni(q, candidates).filter(x => !skip.has(x.id));
+  const ranked = rankAlumni(q, candidates, asker).filter(x => !skip.has(x.id));
   const hits = ranked.filter(x => x.s > 0);
-  const pool = hits.length >= count ? hits : [...hits, ...ranked.filter(x => x.s === 0 && (x.c.contactConsent || x.c.openTo?.length))];
+  const pool = hits.length >= count ? hits : [...hits, ...ranked.filter(x => x.s === 0 && (q.tags?.audience || x.c.contactConsent || x.c.openTo?.length))];
   const load = workload(now);
   const topic = q.tags?.topic || guessTopic(q.question);
 
@@ -269,24 +320,42 @@ export function pickRecipients(q, candidates, { count = ROUTE_TO, exclude = [], 
   return picked;
 }
 
-/** Kept for callers that only need ids. */
-export const routeQuestion = (q, candidates) => pickRecipients(q, candidates).map(x => x.id);
+/** What Westlake questions are matched on: the asker's years, teams and classes. */
+export const askerTraits = (profile = {}, isStudent = false) => ({
+  isStudent, year: parseInt(profile.grad_year, 10) || null, activities: toList(profile.high_school_activities),
+});
 
-export async function askQuestion({ asker, question, tags = {}, candidates, isStudent = true, share = true }) {
-  const y = parseInt(asker.grad_year, 10);
-  const who = isStudent ? 'student' : 'grad';
+/** Whether someone may put their name on a question: not if they're under 18. */
+export function canShowName(profile = {}, isStudent = false) {
+  if (!String(profile?.name || '').trim()) return false;
+  let meta = {};
+  try { meta = JSON.parse(profile.post_grad_program || '{}') || {}; } catch { /* plain text */ }
+  // Older student profiles have no age on them; treat those as under 18.
+  return meta.ageBand ? meta.ageBand === '18+' : !isStudent;
+}
+
+/** How an asker is shown: "Class of 2016 grad", or "Alex Rivera, Class of 2016 grad". */
+export function askerLabel(profile = {}, isStudent = false, named = false) {
+  const y = parseInt(profile?.grad_year, 10);
+  const who = `${y ? `Class of ${y}` : 'Westlake'} ${isStudent ? 'student' : 'grad'}`;
+  return named ? `${String(profile.name).trim()}, ${who}` : who;
+}
+
+export async function askQuestion({ asker, question, tags = {}, candidates, isStudent = true, share = true, named = false }) {
+  const showName = named && canShowName(asker, isStudent);
   const clean = Object.fromEntries(Object.entries(tags).filter(([, v]) => v));
-  const picked = pickRecipients({ question, tags: clean }, candidates);
+  const picked = pickRecipients({ question, tags: clean }, candidates, { asker: askerTraits(asker, isStudent) });
   const q = {
     id: genId(),
     askerId: asker.user_id || asker.id,
-    askerLabel: y ? `Class of ${y} ${who}` : `Westlake ${who}`,
+    askerLabel: askerLabel(asker, isStudent, showName), // the server writes its own
     askerEmail: _mode === 'supabase' ? '' : asker.email || '',
     question: question.trim(),
     tags: {
       ...clean,
-      topic: clean.topic || guessTopic(question),
-      public: !!share,
+      topic: clean.audience || guessTopic(question),
+      public: clean.audience === 'students' || !!share,
+      anonymous: !showName,
       why: Object.fromEntries(picked.map(x => [x.id, x.reasons])),
     },
     routedTo: picked.map(x => x.id),
@@ -307,7 +376,7 @@ export async function askQuestion({ asker, question, tags = {}, candidates, isSt
 export async function widenQuietQuestions(candidates, now = Date.now()) {
   let n = 0;
   for (const q of [..._qs]) {
-    if (q.answers.length || q.tags?.wave >= 2) continue;
+    if (q.answers.length || q.tags?.wave >= 2 || q.tags?.audience === 'students') continue;
     if (now - new Date(q.createdAt).getTime() < ESCALATE_AFTER_H * 3600 * 1000) continue;
     const more = pickRecipients(q, candidates, { count: WAVE_2, exclude: [...q.routedTo, ...(q.tags?.passed || []), q.askerId], now });
     if (!more.length) continue;
@@ -336,7 +405,7 @@ export async function widenQuietQuestions(candidates, now = Date.now()) {
 // students reaching out, and who have an email on file, are emailed; the rest
 // see the question in the app only. One alum gets at most one email a day: a
 // second question within 24 hours is added to the email still waiting to go.
-// The asker is never named.
+// The email doesn't name the asker.
 //
 // This copy runs offline only, queueing in localStorage. With the database,
 // the server queues emails itself (enqueue_question_emails in
@@ -430,20 +499,28 @@ export async function markHelpful(id, alumId) {
   return next;
 }
 
-export async function answerQuestion(id, { alum, text, openToConnect }) {
-  const q = _qs.find(x => x.id === id);
+/** How a student who answers is shown: never by name. */
+export const studentLabel = (year) => (year ? `Class of ${year} student` : 'Westlake student');
+
+export async function answerQuestion(id, { alum, text, openToConnect, isStudent = false, sample = null }) {
+  // Offline demo only: answering an example keeps a copy with your answer.
+  const q = _qs.find(x => x.id === id) || (_mode === 'local' ? sample : null);
   if (!q) return null;
   // The server builds the answer from the answerer's own profile.
   if (_mode === 'supabase') return server('answer_question', { p_id: id, p_text: text, p_open: !!openToConnect });
   const answer = {
     alumId: String(alum.id),
-    alumName: alum.name,
+    ...(isStudent
+      ? { student: true, alumName: studentLabel(alum.gradYear), openToConnect: false }
+      : {
+        alumName: alum.name,
+        alumRole: [alum.primaryCareer, alum.company].filter(Boolean).join(' at '),
+        alumContact: alum.contact || '', // offline only; the server version never stores it
+        alumAvatar: alum.avatar || '',
+        openToConnect: !!openToConnect,
+      }),
     alumClass: alum.gradYear || null,
-    alumRole: [alum.primaryCareer, alum.company].filter(Boolean).join(' at '),
-    alumContact: alum.contact || '', // offline only; the server version never stores it
-    alumAvatar: alum.avatar || '',
     text: text.trim(),
-    openToConnect: !!openToConnect,
     at: new Date().toISOString(),
   };
   const next = { ...q, answers: [...q.answers.filter(a => a.alumId !== answer.alumId), answer] };
@@ -467,28 +544,51 @@ export const questionsFor = (alumIds) => {
   const ids = new Set(alumIds.filter(Boolean).map(String));
   return _qs.filter(q => q.routedTo.some(id => ids.has(id)));
 };
+/**
+ * Questions waiting for a student: ones for current students that still have
+ * few answers, starting with those about something they do.
+ */
+export function openToStudents(userId, myId, activities = []) {
+  const about = (q) => (hasTag(activities, activityIn(q.question)) ? 1 : 0);
+  return _qs
+    .filter(q => q.tags?.audience === 'students' && q.askerId !== userId && q.answers.length < 3 && !q.answers.some(a => a.alumId === String(myId)))
+    .sort((a, b) => about(b) - about(a) || String(b.createdAt).localeCompare(String(a.createdAt)))
+    .slice(0, 5);
+}
 export const storeMode = () => _mode;
-
-/** Answered questions whose askers chose to share the answers, newest first. */
-export const sharedAnswers = () => _qs.filter(q => q.tags?.public !== false && q.answers.length > 0);
 
 /** Every question the asker chose to share, answered or not: the board. */
 export const publicQuestions = () => _qs.filter(q => q.tags?.public !== false);
 
-/** Shared questions that look like this one, best match first. */
-export function similarQuestions(text, pool, limit = 3) {
-  const words = new Set(String(text).toLowerCase().split(/[^a-z]+/).filter(w => w.length > 3 && !COMMON.has(w)));
-  if (words.size < 2) return [];
+const wordsOf = (text) => String(text).toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2).map(w => w.replace(/s$/, ''));
+
+/**
+ * Questions about the same thing as `text`, best match first. A word in the
+ * question counts double a word in an answer. One distinctive word ("Denver")
+ * is enough on its own; a longer text needs more than one stray match.
+ */
+export function searchQuestions(text, pool) {
+  const words = new Set(wordsOf(text).filter(w => !COMMON.has(w)));
+  if (!words.size) return [];
   return pool
     .map(q => {
-      const theirs = new Set(String(q.question).toLowerCase().split(/[^a-z]+/));
+      const asked = new Set(wordsOf(q.question));
+      const said = new Set(q.answers.flatMap(a => wordsOf(`${a.text} ${a.alumRole || ''}`)));
       let n = 0;
-      words.forEach(w => { if (theirs.has(w)) n += 1; });
+      words.forEach(w => { n += asked.has(w) ? 2 : said.has(w) ? 1 : 0; });
       return { q, n };
     })
-    .filter(x => x.n >= 2)
+    .filter(x => x.n >= (words.size > 1 ? 3 : 1))
     .sort((a, b) => b.n - a.n)
-    .slice(0, limit)
     .map(x => x.q);
 }
-const COMMON = new Set(['what', 'when', 'where', 'which', 'with', 'your', 'have', 'that', 'this', 'about', 'there', 'were', 'would', 'should', 'could', 'like', 'really', 'know', 'does', 'from', 'into', 'they', 'them', 'than', 'then', 'just', 'some', 'most', 'more', 'good']);
+
+// Which answers to your own questions you've already opened, so new ones can
+// be marked. Kept in this browser only.
+const SEEN = 'cc_ask_seen_v1';
+const seen = () => { try { return JSON.parse(localStorage.getItem(SEEN)) || {}; } catch { return {}; } };
+export const newAnswers = (q) => Math.max(0, q.answers.length - (seen()[q.id] || 0));
+export function markSeen(q) {
+  try { localStorage.setItem(SEEN, JSON.stringify({ ...seen(), [q.id]: q.answers.length })); } catch { /* storage full or off */ }
+}
+const COMMON = new Set(['the', 'and', 'for', 'you', 'how', 'are', 'was', 'did', 'can', 'who', 'why', 'get', 'got', 'any', 'out', 'not', 'but', 'has', 'had', 'end', 'thi', 'doe', 'wa', 'much', 'been', 'being', 'after', 'before', 'someone', 'people', 'thing', 'what', 'when', 'where', 'which', 'with', 'your', 'have', 'that', 'this', 'about', 'there', 'were', 'would', 'should', 'could', 'like', 'really', 'know', 'does', 'from', 'into', 'they', 'them', 'than', 'then', 'just', 'some', 'most', 'more', 'good']);

@@ -88,6 +88,12 @@ Each SQL file ends with checks to run. At minimum:
 - With just the anon key and no session, `select * from user_profiles` returns nothing.
 - As a normal member, `/admin` says "Admins only", and `donations` returns nothing.
 - Two test members can't see each other's email until one replies to the other's message.
+- As a member under 18: insert a question with `"anonymous": false` and someone
+  else's name as `asker_label`. It must come back as "Class of [year] student".
+- As a student: answer a question for students. Another member sees "Class of
+  [year] student" and an id that isn't in the directory, and no connect button.
+- As an alum: insert a private question with a student's id in `routed_to`. That
+  student must not see it, and answering it must fail.
 - "Download my data" and "Delete my account" on the You tab work. After deleting, the account is gone from Authentication → Users.
 
 ## Still to do before launch

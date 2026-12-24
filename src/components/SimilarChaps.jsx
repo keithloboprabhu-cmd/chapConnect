@@ -4,7 +4,8 @@ import { fadeUp, staggerDelay } from '../lib/motion';
 import { ArrowRight, Check, FolderHeart, Link2, Mail, UserPen } from 'lucide-react';
 import ChapTrailHeader from './hills/ChapTrailHeader';
 import { Diamond } from './hills';
-import { trailVerdict } from './hills/trail';
+import CommonThread from './CommonThread';
+import { commonPoints, trailVerdict } from './hills/trail';
 
 // The Home tab's main column: alumni most like you, so the
 // network reads as alum-to-alum as much as student-to-alum. Fed by the same
@@ -21,6 +22,14 @@ export default function SimilarChaps({ matches = [], onMessage, onView, onSeeAll
   const reduce = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const shown = matches.slice(0, limit);
+  // The thread needs something to run through: Chaps you share two or more
+  // things with, closest first.
+  const threaded = shown.filter(m => commonPoints(m.threads).length > 1).sort((a, b) => commonPoints(b.threads).length - commonPoints(a.threads).length).slice(0, 4);
+  const [picked, setPicked] = useState(null);
+  // First names, plus an initial when two people here share one.
+  const firstOf = (m) => m.candidate.name.split(' ')[0];
+  const nameOf = (m) => (threaded.filter(x => firstOf(x) === firstOf(m)).length > 1 ? `${firstOf(m)} ${m.candidate.name.split(' ').at(-1)[0]}.` : firstOf(m));
+  const tied = threaded.find(m => m.candidate.id === picked) || threaded[0];
 
   const copyInvite = async () => {
     try {
@@ -62,6 +71,26 @@ export default function SimilarChaps({ matches = [], onMessage, onView, onSeeAll
           </button>
         )}
       </div>
+
+      {tied && (
+        <motion.div
+          className="card-pro mb-2 px-5 pb-5 pt-4"
+          data-chap-card
+          initial={reduce ? false : { opacity: 0 }}
+          whileInView={{ opacity: 1 }}
+          viewport={{ once: true, amount: 0.4 }}
+        >
+          <h3 className="m-0 font-sans text-[17px] font-semibold tracking-normal text-ink">What you and {nameOf(tied)} share</h3>
+          <CommonThread key={tied.candidate.id} candidate={tied.candidate} threads={tied.threads} onOpen={onView ? () => onView(tied) : undefined} className="mx-auto max-w-2xl" />
+          {threaded.length > 1 && (
+            <div role="group" aria-label="See what you share with" className="flex flex-wrap justify-center gap-2">
+              {threaded.map(m => (
+                <button key={m.candidate.id} type="button" aria-pressed={m === tied} onClick={() => setPicked(m.candidate.id)} className="chip">{nameOf(m)}</button>
+              ))}
+            </div>
+          )}
+        </motion.div>
+      )}
 
       {(
         <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">

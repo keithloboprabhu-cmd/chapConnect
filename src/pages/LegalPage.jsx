@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import ChapLogo from '../components/ChapLogo';
 import { HillsFooter } from '../components/hills';
@@ -16,11 +16,15 @@ const DOCS = {
 // wide screens. Readable without signing in.
 export default function LegalPage({ doc }) {
   const d = DOCS[doc];
+  const { hash } = useLocation();
   const sections = d.sections();
   useEffect(() => {
     document.title = `${d.title} · ChapConnect`;
-    window.scrollTo(0, 0);
-  }, [d.title]);
+    // Land on the section a link points to (/terms#member-info), else the top.
+    const target = hash && document.getElementById(hash.slice(1));
+    if (target) target.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [d.title, hash]);
 
   return (
     <div className="min-h-[100dvh] bg-canvas flex flex-col">
@@ -49,6 +53,12 @@ export default function LegalPage({ doc }) {
         <article className="legal-doc min-w-0 max-w-[68ch]">
           <h1 className="font-heading text-4xl leading-tight text-ink">{d.title}</h1>
           <p className="mt-2 text-sm text-ink-muted">Effective {LEGAL.effectiveDate}</p>
+          <details className="mt-6 border border-rule bg-surface px-4 py-3 lg:hidden">
+            <summary className="cursor-pointer text-sm font-semibold text-ink">Contents</summary>
+            <ol className="text-sm">
+              {sections.map((s) => <li key={s.id}><a href={`#${s.id}`}>{s.title}</a></li>)}
+            </ol>
+          </details>
           {sections.map((s) => (
             <section key={s.id} id={s.id} aria-labelledby={`${s.id}-h`} className="scroll-mt-6">
               <h2 id={`${s.id}-h`}>{s.title}</h2>

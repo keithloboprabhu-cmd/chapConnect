@@ -82,7 +82,7 @@ create policy messages_insert on public.relay_messages for insert to authenticat
   with check (sender_id = any(public.my_ids()));
 
 -- Questions: no direct reads, because a row's asker_id would match the
--- asker's profile in the directory, and students ask anonymously. Members
+-- asker's profile in the directory, and most people ask anonymously. Members
 -- read through visible_questions() and change questions only through the
 -- functions in part 1. You can insert a question as yourself, and it starts
 -- empty: no answers, no connections, at most three alumni.

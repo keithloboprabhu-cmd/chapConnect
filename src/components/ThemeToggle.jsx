@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Sun, Moon } from 'lucide-react';
+import { flushSync } from 'react-dom';
 import { ease } from '../lib/motion';
+import { sunset } from '../lib/sunset';
 
-// Sunset over the hills: switching to dark sets the sun behind a small ridge
+// Sunset over the hills: switching themes plays a sunset or sunrise over the
+// whole page (lib/sunset.js), and in the button the sun sets behind a small ridge
 // and brings the moon up from behind it; switching back reverses it. Under
 // reduced motion the two simply cross-fade (MotionConfig drops the movement).
 const rise = { duration: 0.45, ease: ease.out };
@@ -23,7 +26,10 @@ export default function ThemeToggle({ className = '' }) {
 
   return (
     <motion.button
-      onClick={() => setDark(d => !d)}
+      onClick={() => sunset(!dark, () => {
+        document.documentElement.classList.toggle('dark', !dark);
+        flushSync(() => setDark(!dark));
+      })}
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
       className={`theme-toggle btn btn-secondary btn-sm btn-icon ${className}`}
     >

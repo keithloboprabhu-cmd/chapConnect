@@ -6,6 +6,14 @@
 
 const SAMPLES = [
   {
+    topic: 'westlake',
+    question: 'What do you miss most about Westlake?',
+    answers: [
+      (c) => `Friday nights at the stadium${c.activities?.[0] ? `, and ${c.activities[0].toLowerCase()} after school` : ''}. I still talk to two people from that group every week.`,
+      () => 'Having all my friends in one building. You never get that again, so go to the thing even when you are tired.',
+    ],
+  },
+  {
     topic: 'major',
     question: 'Did your major end up mattering for the job you have now?',
     answers: [
@@ -40,7 +48,7 @@ const SAMPLES = [
     topic: 'field',
     question: 'What do you wish you had known before starting your career?',
     answers: [
-      (c) => `That the first year is mostly learning how the place works, not showing what you know. As ${article(c.primaryCareer)}, the people who did well asked a lot of questions early and wrote things down.`,
+      (c) => `That the first year is mostly learning how the place works, not showing what you know. I'm ${article(c.primaryCareer)} now, and the people I saw do well asked a lot of questions early and wrote things down.`,
     ],
   },
   {
@@ -73,9 +81,9 @@ export function sampleQuestions(candidates = []) {
     id: `sample-${i}`,
     sample: true,
     askerId: 'sample',
-    askerLabel: `Class of ${2025 + (i % 3)} student`,
+    askerLabel: s.topic === 'westlake' ? 'Class of 2012 grad' : `Class of ${2025 + (i % 3)} student`,
     question: s.question,
-    tags: { topic: s.topic, public: true },
+    tags: { topic: s.topic, public: true, ...(s.topic === 'westlake' ? { audience: 'westlake' } : {}) },
     routedTo: [],
     connectWith: [],
     createdAt: new Date(Date.now() - (i + 2) * 3 * day).toISOString(),

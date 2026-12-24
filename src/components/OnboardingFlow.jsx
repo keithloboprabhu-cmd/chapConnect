@@ -9,6 +9,7 @@ import OpenToPicker from './OpenToPicker';
 import JobsEditor from './JobsEditor';
 import WestlakeHighlights from './WestlakeHighlights';
 import StayingInTouch from './StayingInTouch';
+import LegalLinks from './LegalLinks';
 import ChapPicker from './ChapPicker';
 import ChapLogo from './ChapLogo';
 import ThemeControls from './ui/ThemeControls';
@@ -812,6 +813,9 @@ export default function OnboardingFlow({ session }) {
                   ChapConnect is for people 13 and older, so you can't join yet. Nothing you typed here has been saved.
                 </p>
               )}
+              <p className="text-sm text-ink-muted">
+                Anyone on ChapConnect can see your name, class year, city, schools and work. Your email stays hidden until you message, reply to or connect with someone.
+              </p>
               <label className="flex items-start gap-2.5 text-sm text-ink">
                 <input type="checkbox" required checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer" />
                 <span>
@@ -839,6 +843,7 @@ export default function OnboardingFlow({ session }) {
               </div>
             </div>
           </form>
+          <LegalLinks className="mt-3" />
         </div>
       </div>
     );
@@ -912,6 +917,7 @@ export default function OnboardingFlow({ session }) {
             </div>
           )}
         </form>
+        <LegalLinks className="mt-3" />
       </div>
     </div>
   );

@@ -1,11 +1,12 @@
 import { useId } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { spring } from '../../lib/motion';
+import NavRunner from '../NavRunner';
 
 /**
  * Section tabs drawn as a nav row: labels sit on one line and a red bar slides
- * under the current one. On the navy masthead (onNavy) the marker is a small
- * ridge in soft red instead of a bar. `layoutId` owns the bar's position between tabs, so
+ * under the current one. On the navy masthead (onNavy) the marker is the
+ * roadrunner, which runs to the tab you pick (NavRunner). `layoutId` owns the bar's position between tabs, so
  * it never drifts on resize. Each TabBar gets its own layoutId, so two bars on
  * screen never pass a marker between them. On narrow screens the row scrolls sideways rather
  * than wrapping labels onto two lines.
@@ -37,7 +38,7 @@ export default function TabBar({ items, active, onChange, className = '', onNavy
       role="tablist"
       aria-label="Sections"
       onKeyDown={onKeyDown}
-      className={`flex items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+      className={`relative flex items-stretch gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
     >
       {items.map(({ key, label, Icon }) => {
         const isActive = key === active;
@@ -45,13 +46,14 @@ export default function TabBar({ items, active, onChange, className = '', onNavy
           <button
             key={key}
             role="tab"
+            data-nav={key}
             aria-selected={isActive}
             tabIndex={isActive ? 0 : -1}
             onClick={() => onChange(key)}
-            className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-3 text-sm font-medium cursor-pointer transition-colors ${
+            className={`relative flex shrink-0 items-center gap-2 whitespace-nowrap px-3 text-sm font-medium cursor-pointer transition-colors ${
               onNavy
-                ? (isActive ? 'text-on-navy' : 'text-on-navy-muted hover:text-on-navy')
-                : (isActive ? 'text-ink' : 'text-ink-muted hover:text-ink')
+                ? `pt-2.5 pb-[26px] ${isActive ? 'text-on-navy' : 'text-on-navy-muted hover:text-on-navy'}`
+                : `py-3 ${isActive ? 'text-ink' : 'text-ink-muted hover:text-ink'}`
             }`}
           >
             <Icon
@@ -59,24 +61,19 @@ export default function TabBar({ items, active, onChange, className = '', onNavy
               strokeWidth={1.75}
             />
             <span>{label}</span>
-            {isActive && (
+            {isActive && !onNavy && (
               <motion.span
                 layoutId={markerId}
                 initial={false}
                 aria-hidden="true"
-                className={onNavy ? 'absolute inset-x-2 bottom-1 h-2 text-heritage-on-navy' : 'absolute inset-x-2 -bottom-px h-0.5 bg-action'}
+                className="absolute inset-x-2 -bottom-px h-0.5 bg-action"
                 transition={reduce ? { duration: 0 } : spring.snappy}
-              >
-                {onNavy && (
-                  <svg viewBox="0 0 30 8" preserveAspectRatio="none" className="block w-full h-full" aria-hidden="true">
-                    <path d="M0 8 L6 3 L10 5 L16 0 L22 5 L26 3 L30 8Z" fill="currentColor" />
-                  </svg>
-                )}
-              </motion.span>
+              />
             )}
           </button>
         );
       })}
+      {onNavy && <NavRunner active={active} className="bottom-0" />}
     </div>
   );
 }

@@ -376,7 +376,7 @@ function MemberList({ members, onMessage }) {
             const c = m.candidate;
             const work = [c.primaryCareer !== 'Professional' && c.primaryCareer, c.company].filter(Boolean).join(' at ') || c.primarySchool;
             return (
-              <li key={c.id || i} className="card-pro flex items-center gap-3 p-3">
+              <li key={c.id || i} data-chap-card className="card-pro flex items-center gap-3 p-3">
                 <button
                   type="button"
                   onClick={() => setViewing(m)}

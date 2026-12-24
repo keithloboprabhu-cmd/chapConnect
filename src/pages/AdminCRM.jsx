@@ -6,6 +6,7 @@ import AnimatedNumber from '../components/motion/AnimatedNumber';
 import { RowSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { fadeUp, staggerDelay, transition } from '../lib/motion';
 import { supabase, selectAll, usingSupabase } from '../utils/supabaseClient';
+import LegalLinks from '../components/LegalLinks';
 import ContactDrawer from '../components/ContactDrawer';
 import DonationModal from '../components/DonationModal';
 import ChapLogo from '../components/ChapLogo';
@@ -170,7 +171,7 @@ export default function AdminCRM() {
     supabase.rpc('is_admin').then(({ data, error }) => setAllowed(!error && data === true));
   }, []);
   if (allowed === null) {
-    return <div className="min-h-[100dvh] grid place-items-center bg-canvas text-ink-muted" role="status">Checking access…</div>;
+    return <div className="min-h-[100dvh] flex flex-col items-center justify-center gap-8 bg-canvas text-ink-muted"><p role="status">Checking access…</p><LegalLinks /></div>;
   }
   if (!allowed) {
     return (
@@ -179,6 +180,7 @@ export default function AdminCRM() {
           <h1 className="font-heading text-3xl text-ink">Admins only</h1>
           <p className="mt-3 text-ink-muted">This page is for ChapConnect administrators. Sign in with the Google account that has admin access, or ask an existing admin to add you.</p>
           <button type="button" onClick={() => navigate('/')} className="btn btn-primary mt-6">Back to ChapConnect</button>
+          <LegalLinks className="mt-10" />
         </div>
       </div>
     );
@@ -1456,6 +1458,8 @@ function AdminConsole() {
           </motion.div>
         </AnimatePresence>
       )}
+
+      <LegalLinks className="mt-12 border-t border-rule pt-5" />
 
       {/* Both stay mounted so they can animate out after closing. */}
       <ContactDrawer contact={drawer} onClose={() => setDrawer(null)} onChanged={changed}

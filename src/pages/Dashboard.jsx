@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from 'framer-motion';
 import { fadeUp, listItem, spring, staggerDelay, transition } from '../lib/motion';
@@ -47,7 +47,9 @@ import { COLLEGES, MAJORS } from '../utils/colleges';
 import { findAlumniMatches, generateAlumniOutreachDraft } from '../utils/alumniMatchingEngine';
 import MessageBoard from '../components/MessageBoard';
 import SendMessageModal from '../components/SendMessageModal';
+import LegalLinks from '../components/LegalLinks';
 import MemberProfile from '../components/MemberProfile';
+import NavRunner from '../components/NavRunner';
 import SimilarChaps from '../components/SimilarChaps';
 import Circles from '../components/Circles';
 import { inCircle, circleLabel } from '../utils/circles';
@@ -110,7 +112,9 @@ export default function Dashboard({ session }) {
   useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > 8));
   const [visibleCount, setVisibleCount] = useState(PAGE);
   const [smartOff, setSmartOff] = useState([]);   // parsed search filters the user removed
-  const [askWaiting, setAskWaiting] = useState(0);
+  const [askWaiting, setAskWaiting] = useState(0); // questions sent to you, unanswered
+  const [askFresh, setAskFresh] = useState(0);     // new answers to your own questions
+  const onAskCounts = useCallback((waiting, fresh) => { setAskWaiting(waiting); setAskFresh(fresh); }, []);
   useEffect(() => {
     initMessageBoard().then(() => setNewsPosts(getBoardPosts()));
   }, []);
@@ -339,6 +343,9 @@ export default function Dashboard({ session }) {
   };
 
   useEffect(() => {
+    // Wait for the profile. Ranked without it, the list is in no useful order,
+    // includes you, and is never redone, because it's no longer empty.
+    if (loading) return undefined;
     let active = true;
     const targetProfile = getEffectiveProfile() || {};
     if (alumniMatches.length === 0 && !loadingAlumniMatches) {
@@ -349,7 +356,7 @@ export default function Dashboard({ session }) {
       });
     }
     return () => { active = false; };
-  }, [profile, profileForm, isStudent, alumniMatches.length, loadingAlumniMatches]);
+  }, [loading, profile, profileForm, isStudent, alumniMatches.length, loadingAlumniMatches]);
 
   const checkUnlocked = (uid, cid) => {
     if (messageRelayTick < 0) return false;
@@ -689,6 +696,7 @@ export default function Dashboard({ session }) {
       <div className="min-h-[100dvh] flex flex-col items-center justify-center p-6 bg-sunken panel">
         <Loader2 className="w-16 h-16 text-ink-faint animate-spin mb-6" />
         <h2 className="text-3xl font-semibold text-ink tracking-tight">Loading your Chaps…</h2>
+        <LegalLinks className="mt-8" />
       </div>
     );
   }
@@ -779,7 +787,7 @@ export default function Dashboard({ session }) {
             active={activeTab}
             onChange={setActiveTab}
             items={[
-              ...NAV_ITEMS(askWaiting),
+              ...NAV_ITEMS(askWaiting + askFresh),
             ]}
           />
           <div className="h-px bg-on-navy/50 mb-2" aria-hidden="true" />
@@ -1774,7 +1782,7 @@ export default function Dashboard({ session }) {
               contact: profileForm.contactInfo || profile.email || '',
               avatar: profileForm.avatar || '',
             }}
-            onCountChange={setAskWaiting}
+            onCountChange={onAskCounts}
             onViewChap={viewChapById}
           />
         </div>
@@ -1808,7 +1816,7 @@ export default function Dashboard({ session }) {
       </main>
       </div>
       <HillsFooter navClear />
-      <BottomNav active={activeTab} onChange={setActiveTab} items={NAV_ITEMS(askWaiting)} />
+      <BottomNav active={activeTab} onChange={setActiveTab} items={NAV_ITEMS(askWaiting + askFresh)} />
     </div>
   );
 }
@@ -1824,12 +1832,12 @@ function ProfileSection({ title, children }) {
 }
 
 // The five-tab structure from the redesign, plus Groups: Home, Find, Groups, Ask, News, You.
-function NAV_ITEMS(askWaiting) {
+function NAV_ITEMS(askCount) {
   return [
     { key: 'home', label: 'Home', Icon: Home },
     { key: 'matches', label: 'Find', Icon: FolderHeart },
     { key: 'groups', label: 'Groups', Icon: Users },
-    { key: 'ask', label: askWaiting > 0 ? `Ask (${askWaiting})` : 'Ask', Icon: MessageCircleQuestion },
+    { key: 'ask', label: askCount > 0 ? `Ask (${askCount})` : 'Ask', Icon: MessageCircleQuestion },
     { key: 'board', label: 'News', Icon: Newspaper },
     { key: 'profile', label: 'You', Icon: User },
   ];
@@ -1838,31 +1846,21 @@ function NAV_ITEMS(askWaiting) {
 // Phone navigation: a cream bar along the bottom, a small red ridge over the
 // current tab, as on the redesign's phone profile.
 function BottomNav({ items, active, onChange }) {
-  const reduce = useReducedMotion();
   return (
     <nav aria-label="Sections" className="sm:hidden fixed inset-x-0 bottom-0 z-40 bg-canvas border-t-2 border-ink pb-[env(safe-area-inset-bottom)]">
+      {/* The roadrunner runs in the strip above the icons. */}
+      <NavRunner active={active} className="top-[3px]" />
       <ul className="grid grid-cols-6">
         {items.map(({ key, label, Icon }) => {
           const cur = key === active;
           return (
-            <li key={key}>
+            <li key={key} data-nav={key}>
               <button
                 type="button"
                 onClick={() => onChange(key)}
                 aria-current={cur ? 'page' : undefined}
-                className={`relative flex w-full min-h-[60px] flex-col items-center justify-center gap-1 text-[12px] font-bold cursor-pointer ${cur ? 'text-ink' : 'text-ink-muted'}`}
+                className={`relative flex w-full min-h-[74px] flex-col items-center justify-center gap-1 pt-5 text-[12px] font-bold cursor-pointer ${cur ? 'text-ink' : 'text-ink-muted'}`}
               >
-                {cur && (
-                  <motion.svg
-                    layoutId="bottomnav-ridge"
-                    transition={reduce ? { duration: 0 } : spring.snappy}
-                    viewBox="0 0 30 8"
-                    className="absolute top-1 w-7 h-2 text-action-text"
-                    aria-hidden="true"
-                  >
-                    <path d="M0 8 L6 3 L10 5 L16 0 L22 5 L26 3 L30 8Z" fill="currentColor" />
-                  </motion.svg>
-                )}
                 <Icon className="w-[22px] h-[22px]" strokeWidth={cur ? 2.1 : 1.75} />
                 <span className="truncate max-w-full px-0.5">{label}</span>
               </button>

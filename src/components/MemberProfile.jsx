@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom';
 import { Briefcase, GraduationCap, MapPin, X } from 'lucide-react';
 import Dialog from './ui/Dialog';
 import ChapAvatar from './ChapAvatar';
+import CommonThread from './CommonThread';
 import ClassBadge from './ClassBadge';
 import { openToLabels } from '../utils/openTo';
 
-// Everything a Chap has shared, in a drawer from the right. `member` is a
+// Everything a Chap has shared. It grows out of the card you opened it from
+// (Dialog's "grow") and shrinks back on close. `member` is a
 // match ({ candidate, threads, score }) or null. Keep it mounted and drive it
-// with `member`: it slides out after the member is cleared, drawing the last
+// with `member`: it leaves after the member is cleared, drawing the last
 // one meanwhile.
 //
 // It renders into <body>: the group panels slide with a transform, and a
@@ -22,11 +24,11 @@ export default function MemberProfile({ member, onClose, onMessage }) {
     <Dialog
       open={Boolean(member)}
       onClose={onClose}
-      variant="drawer"
+      variant="grow"
       z={150}
       labelledBy={titleId}
       overlayClassName="bg-navy-950/60"
-      className="w-full max-w-md h-full overflow-y-auto bg-surface border-l-2 border-ink"
+      className="w-full max-w-2xl max-h-[min(88dvh,820px)] overflow-y-auto overscroll-contain rounded-xl border border-rule-strong bg-surface"
     >
       {m && <Profile member={m} titleId={titleId} onClose={onClose} onMessage={onMessage} />}
     </Dialog>,
@@ -49,13 +51,15 @@ function Profile({ member, titleId, onClose, onMessage }) {
   const hasMore = openTo.length || c.jobs.length || hasEducation || hasWestlake || c.targetCities.length;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex flex-col">
       <header className="relative border-b border-rule bg-sunken px-6 pt-6 pb-5">
         <button type="button" onClick={onClose} className="btn btn-ghost btn-icon absolute right-3 top-3" aria-label="Close profile">
           <X className="w-5 h-5" />
         </button>
+        <div className="flex flex-wrap items-start gap-x-5 gap-y-4 sm:flex-nowrap">
         <ChapAvatar avatar={c.avatar} seed={c.id || c.name} size={72} className="border-2 border-ink" />
-        <h2 id={titleId} className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 pr-10 font-heading text-2xl leading-tight text-ink">
+        <div className="min-w-0 flex-1">
+        <h2 id={titleId} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pr-10 font-heading text-2xl leading-tight text-ink">
           <span>{c.name}</span>
           <ClassBadge year={c.gradYear} />
         </h2>
@@ -76,7 +80,15 @@ function Profile({ member, titleId, onClose, onMessage }) {
             Message {first}
           </button>
         )}
+        </div>
+        </div>
       </header>
+
+      {member.threads && (
+        <section className="border-b border-rule px-6 py-4" aria-label={`What you and ${first} have in common`}>
+          <CommonThread candidate={c} threads={member.threads} />
+        </section>
+      )}
 
       <div className="flex-1 divide-y divide-rule">
         {openTo.length > 0 && (

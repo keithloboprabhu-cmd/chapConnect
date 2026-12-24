@@ -12,6 +12,7 @@ import AdminCRM from './pages/AdminCRM';
 import LegalPage from './pages/LegalPage';
 import IntroSplash from './components/IntroSplash';
 import { Loader2 } from 'lucide-react';
+import LegalLinks from './components/LegalLinks';
 
 // Cross-fade + slide between routes; exit is quick so back/forward stays
 // snappy. The first route renders without an entrance: the intro splash covers
@@ -35,7 +36,8 @@ function AnimatedRoutes({ session, ensureSession, authError }) {
 
   if (needsSession && !session) {
     return (
-      <div className="min-h-[100dvh] grid place-items-center bg-canvas p-6" role={authError ? 'alert' : 'status'}>
+      <div className="min-h-[100dvh] flex flex-col bg-canvas p-6">
+        <div className="grid flex-1 place-items-center" role={authError ? 'alert' : 'status'}>
         {authError ? (
           <div className="max-w-md text-center">
             <h1 className="font-heading text-3xl text-ink">Couldn't start your session</h1>
@@ -46,6 +48,8 @@ function AnimatedRoutes({ session, ensureSession, authError }) {
         ) : (
           <Loader2 className="w-10 h-10 text-ink-faint animate-spin" aria-label="Starting your session" />
         )}
+        </div>
+        <LegalLinks />
       </div>
     );
   }
@@ -157,6 +161,7 @@ function App() {
           <div className="min-h-[100dvh] flex flex-col items-center justify-center p-6 bg-sunken panel">
             <Loader2 className="w-16 h-16 text-ink-faint animate-spin mb-6" />
             <h2 className="text-3xl font-semibold text-ink tracking-tight">Initializing Session...</h2>
+            <LegalLinks className="mt-8" />
           </div>
         ) : (
           <BrowserRouter>

@@ -164,7 +164,7 @@ export function HillsFooter({ note = LEGAL.affiliated ? 'ChapConnect is the alum
         <DuskSky className="absolute inset-0" />
         <PosterArt name="ground" breeze="view" className="relative w-full h-[110px] sm:h-[150px]" />
       </div>
-      {navClear && <div aria-hidden="true" className="sm:hidden bg-[#102047] h-[calc(62px+env(safe-area-inset-bottom))]" />}
+      {navClear && <div aria-hidden="true" className="sm:hidden bg-[#102047] h-[calc(76px+env(safe-area-inset-bottom))]" />}
     </footer>
   );
 }
