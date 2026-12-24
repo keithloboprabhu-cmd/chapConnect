@@ -15,7 +15,7 @@ export default function Circles({ matches = [], me = {}, onOpen, className = '',
   return (
     <section aria-labelledby="circles-title" className={className}>
       <h2 id="circles-title" className="font-heading text-2xl text-ink mb-4">
-        Your circles
+        Your Chaps Nest
       </h2>
       <Stagger as="ul" inView className={listClassName}>
         {circles.map(({ key, label, note, members }) => (
