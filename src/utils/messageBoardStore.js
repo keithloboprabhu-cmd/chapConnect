@@ -5,56 +5,12 @@ let _posts = [];
 let _loaded = false;
 let _mode = 'local';
 
-const SEED_POSTS = [
-  {
-    id: 'post-mag-fall-26',
-    title: 'The Chaparral Review — Fall Alumni Magazine Issue',
-    category: 'Alumni Magazine',
-    summary: 'Celebrating 50 years of Westlake excellence, campus improvements, and alumni pioneers across tech, medicine, and the arts.',
-    content: `Welcome to the Fall issue of The Chaparral Review! In this issue, we highlight Westlake alumni who are making waves nationwide, look back at the origins of Chaparral Stadium, and explore the new state-of-the-art STEM facilities opened on campus this semester.\n\nKey features in this issue:\n• 50 Years of Westlake Chaps: Looking back at the early graduating classes.\n• Alumni in Medicine: How WHS alumni at UT Dell Med and Baylor are revolutionizing patient care.\n• Foundation Highlights: Over $2.5M in educator grants distributed for classroom innovation.\n\nPick up a print copy at the EEF Alumni Center or read online.`,
-    author: 'Eanes Alumni Office',
-    date: 'Oct 12, 2026',
-    linkUrl: 'https://eaneseducationfoundation.org/alumni/',
-    imageUrl: '',
-    pinned: true,
-  },
-  {
-    id: 'post-spotlight-sarah',
-    title: "Alumni Spotlight: Sarah Chen ('08) on Scaling AI Teams",
-    category: 'Spotlight',
-    summary: 'Google engineering director and Westlake alumna Sarah Chen reflects on how Robotics Club and AP Calculus laid the foundation for leading distributed AI teams.',
-    content: `"When I was tinkering with sensors in the robotics lab at Westlake, I had no idea that same problem-solving rhythm would define my career," says Sarah Chen ('08).\n\nAfter graduating from WHS, Sarah attended UT Austin for Computer Science before moving to Silicon Valley. Today, she leads a machine learning infrastructure team at Google. Her advice for young Chaps? "Stay intensely curious and don't be afraid to reach out to people who walked the path before you."`,
-    author: 'Alumni Feature Desk',
-    date: 'Sep 28, 2026',
-    linkUrl: '',
-    imageUrl: '',
-    pinned: false,
-  },
-  {
-    id: 'post-event-homecoming',
-    title: 'Homecoming Tailgate & Chaps Under the Lights',
-    category: 'Events',
-    summary: 'Join alumni of all classes for the annual pre-game tailgate, live music, and Friday Night Lights at Chaparral Stadium.',
-    content: `Dust off your red and blue! The annual Westlake Homecoming game is just around the corner. The Alumni Association is hosting a community tent featuring local Austin food trucks, gear giveaways, and special recognition for the milestone reunion classes (Classes of 1976, 1986, 1996, 2006, and 2016).\n\nDate: Friday, November 6th\nTime: 5:00 PM Tailgate, 7:30 PM Kickoff\nLocation: Chaparral Stadium Alumni Pavilion`,
-    author: 'WHS Alumni Association',
-    date: 'Sep 15, 2026',
-    linkUrl: 'https://www.eanesisd.net/',
-    imageUrl: '',
-    pinned: false,
-  },
-  {
-    id: 'post-milestone-mentors',
-    title: 'ChapConnect Mentorship Network Surpasses 1,000 Connections',
-    category: 'Campus News',
-    summary: 'High school seniors and college graduates across the country have logged over 1,000 mentorship coffee chats and career exchanges.',
-    content: `Since launching our digital networking initiative, over 1,000 student-to-alumni and alumni-to-alumni connections have taken place through ChapConnect.\n\nFrom guiding seniors through college decision season to helping recent grads break into competitive industries, the Chap network continues to be one of the strongest public school communities in Texas. Thank you to every mentor giving back!`,
-    author: 'Eanes Education Foundation',
-    date: 'Aug 20, 2026',
-    linkUrl: '',
-    imageUrl: '',
-    pinned: false,
-  },
-];
+// Made-up stories an earlier version saved in people's browsers.
+const RETIRED = new Set(['post-mag-fall-26', 'post-spotlight-sarah', 'post-event-homecoming', 'post-milestone-mentors']);
+const savedPosts = () => {
+  const saved = lread(K_BOARD, []);
+  return (Array.isArray(saved) ? saved : []).filter((p) => !RETIRED.has(p.id));
+};
 
 function lread(k, f) {
   try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch { return f; }
@@ -74,8 +30,7 @@ export async function initMessageBoard() {
     const { data, error } = await supabase.from('board_posts').select('*').order('created_at', { ascending: false });
     if (error) throw error;
     _mode = 'supabase';
-    _posts = (data && data.length > 0)
-      ? data.map(r => ({
+    _posts = (data || []).filter(r => !RETIRED.has(r.id)).map(r => ({
           id: r.id,
           title: r.title,
           category: r.category || 'Alumni Magazine',
@@ -87,27 +42,17 @@ export async function initMessageBoard() {
           imageUrl: r.image_url || '',
           pinned: !!r.pinned,
           createdAt: r.created_at,
-        }))
-      : SEED_POSTS.slice();
+        }));
   } catch {
     _mode = 'local';
-    const saved = lread(K_BOARD, null);
-    if (!saved || saved.length === 0) {
-      _posts = SEED_POSTS.slice();
-      lwrite(K_BOARD, _posts);
-    } else {
-      _posts = saved;
-    }
+    _posts = savedPosts();
   }
   _loaded = true;
   return _mode;
 }
 
 export function getBoardPosts() {
-  if (!_loaded) {
-    const saved = lread(K_BOARD, null);
-    _posts = (saved && saved.length > 0) ? saved : SEED_POSTS.slice();
-  }
+  if (!_loaded) _posts = savedPosts();
   return _posts.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
 }
 

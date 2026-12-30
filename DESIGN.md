@@ -133,6 +133,61 @@ components:
 
 # Design System: Chap Connect
 
+## Current direction: Pride of the Hills (updated December 29, 2026)
+
+This section is what the app looks like and how it behaves today. The sections after it come from an earlier design, "The Alumni Register". Where they disagree with this one (corner radius, brass, shadows on buttons, type, navigation, one-peak pages), **this section wins**. Color values live in `src/index.css`.
+
+### The one-visit rule
+Most people will come once, right after they sign up. Judge every screen by whether it is worth it that time, and whether it still looks right a year later with nobody tending it.
+- Nothing asks people to come back: no streaks, "we miss you", activity feeds or counts that show how quiet it is.
+- An empty screen says what's true and offers one useful thing to do.
+- Finishing is allowed. "No rush." is a complete ending.
+
+### Look
+- **Art:** the hill country poster (`src/art/hillsArt.js`, generated, never edited by hand). Limestone, cream, navy hills, bluebonnets, the Pennybacker Bridge. No pink, no clutter.
+- **Color:** Westlake red `#C8102E` for the one main action, navy `#102047`, cream and limestone grounds. Use the roles (`--canvas`, `--surface`, `--ink`, `--action`, `--action-text`), not hex values. Art doesn't change with the theme, so signs and labels standing in it use fixed navy and cream.
+- **Type:** Besley 700 and 800 for names, headings and messages people write. Libre Franklin for everything else.
+- **People:** a photo or their initials (`InitialsAvatar`). Never a cartoon.
+- **Cards:** `.card-pro`, flat buttons, sharp logos or none. The hard-edged red `.btn-primary` is for the page's main action.
+
+### Home (`src/components/home/`)
+One introduction at a time, then groups, then done.
+- **The scene** (`BridgeScene`, geometry in `bridge.js`): you on one bluff, someone else on the other, and what you share on signs between you. The bridge is the poster's own, cut out and redrawn so it can grow from both sides. It is decoration: everything it says is also in words.
+- **What must show without scrolling:** who, why and the button, at 1440 x 900, 1366 x 650, 390 x 844 and 390 x 664. The scene gives up height first, then spacing. On phones a very long name, job or highlight is cut short; the reason never is.
+- **Why** (`src/utils/introductions.js`): only facts on both profiles. The same team, class, employer or college outranks the same city. A line of work counts only for the same job title. If there is nothing else, "You both went to Westlake, 17 years apart." is enough, and gets its own larger sign.
+- **Never pointed out:** faith, sexuality, background or health, even when both people list it. Activities and classes are only mentioned if they're ones the app offers (`canMentionActivity`, `canMentionClass`).
+- **The draft** starts from the strongest shared fact and ends on a question that's easy to answer. "Someone else" keeps what you typed. A failed send keeps it too.
+- **Students and under-18s** get a public question for the Ask page instead of a private message, signed by class year.
+- **Groups that fit you:** up to three, one kind each where possible, each with at least three other people and the reason it fits. Adult alumni only, because posts carry your name.
+- **Motion:** the bridge grows (0.4s), signs go up, the person arrives. The roadrunner crosses once, 1.3s, only when a message really goes. Never when it was only saved. With reduced motion everything is simply in place.
+
+### Find (`src/components/find/`)
+Search, then people. Nothing sits between the search box and the first card except three searches from your own profile.
+- **The card:** initials, name, class; what they do now; college and place, with a sharp logo and the state's outline; the one most telling thing you share, on a red rule; then a line of their own (their highlight, or what else they did at Westlake). One flat button. The whole card opens the profile, which grows out of it.
+- **Order:** people with an account first, since they're the ones who can write back. Then the most in common, then the classes nearest yours. The count says how many are on ChapConnect when some aren't.
+- **The shared line** (`sharedWithEach` in `introductions.js`): a team, class, employer or college before a city or a job, and something few people share before something half the list does. No line when Westlake is all two people have in common. "Same years at Westlake" counts for classes one to three years apart. The card, the order, the opened profile and the drafted message all read from this one place (`lib/useShared.js`), so they can't disagree.
+- **Search and filters** (`src/utils/findSearch.js`): a filter means the same thing typed or picked. A place name is the city unless you say "went to". A specific job ("nurse") is looked for in job titles; a broad word ("healthcare") is the whole field. A name always matches. Every filter in force is a dark chip you can take off.
+- **When nobody fits all of it:** the same words are tried as plain text ("mobile developer" isn't about Mobile, AL). Failing that, the parts that did mean something are shown, with a line naming what nobody matched. Typing a new city replaces the one picked; a filter you took off stays off.
+- **One Filter button** opens every filter as an ordinary list. Each list only offers what would still find someone. It's hidden when it couldn't narrow anything.
+- **Who gets which button:** adults message; students and under-18s ask on the Ask page; people imported without an account say "Not on ChapConnect yet".
+- **Already wrote:** `Reach.jsx` decides between Message, "saved, not sent yet" and their contact, for cards, profiles and group lists alike, so nobody is written to twice by accident.
+- **What isn't shared history:** "Undecided", "Student", "Confidential", "Retired teacher" and the like (`isVague`, `NOT_A_JOB`). They're shown as typed, never used as a reason.
+- **Motion:** cards that stay glide to their new place. The rest come and go at once, because fades left gaps when someone typed quickly.
+- **Not on the card:** scores, match labels, "Email hidden until they reply", every past job. LinkedIn is in the profile.
+
+### Groups
+A group is listed once three other Chaps are in it (`ENOUGH`), or if you joined it. Home uses the same number. Search and the kinds of group appear once there are more than six groups.
+
+### Words about messages (`src/utils/messageCopy.js`)
+Never say "sent" before it is. Three modes, each with its own words: offline, saved (no email service yet) and email. Home and the message window share them.
+
+### News
+Shows only what was posted. No filters until there are two topics.
+
+---
+
+*Everything below is the earlier design, kept for its reasoning on contrast, focus and tokens.*
+
 ## Overview
 
 **Creative North Star: "The Alumni Register"**

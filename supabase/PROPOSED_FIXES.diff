@@ -1,0 +1,258 @@
+Unreviewed fixes proposed by the unfinished security review, December 29, 2026. Not applied. Check and test each one first.
+--- a/supabase/security_1_functions.sql
++++ b/supabase/security_1_functions.sql
+@@ -56,10 +56,12 @@
+ create or replace function public.public_meta(t text)
+ returns text language sql immutable as $$
+   select case
+-    when public.safe_jsonb(t) is null or jsonb_typeof(public.safe_jsonb(t)) <> 'object' then t
+-    else (public.safe_jsonb(t) - 'contactInfo' - 'contactPlatform' - 'mailingAddress' - 'email'
+-          - 'ageBand' - 'termsAcceptedAt' - 'newsletterConsent'
+-          - 'gender' - 'background' - 'shareIdentity')::text
++    when jsonb_typeof(public.safe_jsonb(t)) = 'object' then (
++      select coalesce(json_object_agg(e.key, e.value), '{}')::text from json_each(t::json) e
++      where e.key not in ('contactInfo', 'contactPlatform', 'mailingAddress', 'email', 'ageBand', 'termsAcceptedAt',
++                          'newsletterConsent', 'gender', 'background', 'shareIdentity', 'targetCities'))
++    when t ~ '^\s*[\[{"]' then '{}'
++    else t
+   end;
+ $$;
+ 
+@@ -93,10 +95,11 @@
+   if coalesce(auth.role(), '') not in ('anon', 'authenticated') then return new; end if;
+   if tg_op = 'UPDATE' then
+     if new.id is distinct from old.id then raise exception 'A profile id can''t be changed'; end if;
+-  elsif exists (select 1 from auth.users u where u.id::text = new.id::text)
+-     or exists (select 1 from public.user_profiles p where p.user_id::text = new.id::text) then
+-    raise exception 'That profile id is taken';
++  else
++    new.id := gen_random_uuid();
++    if not exists (select 1 from auth.users u where u.id = auth.uid()) then raise exception 'This account was deleted'; end if;
+   end if;
++  if length(new::text) > 100000 then raise exception 'That profile is too long'; end if;
+   return new;
+ end;
+ $$;
+@@ -120,7 +123,8 @@
+            coalesce(public.safe_jsonb(p.post_grad_program::text)->>'termsAcceptedAt', '') as said_at
+   )
+   select coalesce(p.flow_type = 'student', false)
+-    or v.class_of > v.this_year
++    or (public.safe_jsonb(p.post_grad_program::text) is null and coalesce(p.post_grad_program::text, '') ~ '^\s*\{')
++    or v.class_of > v.this_year or (v.class_of = v.this_year and extract(month from now()) < 6)
+     or (v.said_minor and not (v.class_of > 0 and v.class_of < v.this_year and v.said_at <> ''
+         and left(v.said_at, 10) < to_char(now() - interval '2 years', 'YYYY-MM-DD')))
+   from v;
+@@ -145,7 +149,8 @@
+ returns jsonb language sql stable security definer set search_path = public as $$
+   select case when auth.uid() is null then '[]'::jsonb else coalesce((
+     select jsonb_agg(
+-      (to_jsonb(p) - 'email' - 'mailing_address' - 'is_admin' - 'gender' - 'background' - 'share_identity')
++      (to_jsonb(p) - 'email' - 'mailing_address' - 'is_admin' - 'gender' - 'background' - 'share_identity'
++        - 'target_colleges' - 'target_majors' - 'target_careers')
+       || jsonb_build_object('post_grad_program', public.public_meta(p.post_grad_program::text))
+     )
+     from public.user_profiles p
+@@ -181,7 +186,7 @@
+           or (r.recipient_id = any(me) and r.sender_id = any(theirs))))
+     or exists (
+       select 1 from public.chap_questions q, jsonb_array_elements(q.answers) a
+-      where coalesce((a->>'openToConnect')::boolean, false)
++      where coalesce(a->>'openToConnect' = 'true', false)
+         and (a->>'alumId') = any(q.connect_with)
+         and ((q.asker_id = any(me) and (a->>'alumId') = any(theirs))
+           or (q.asker_id = any(theirs) and (a->>'alumId') = any(me))));
+@@ -264,6 +269,7 @@
+ create or replace function public.reply_to_message(p_id text, p_text text default null)
+ returns void language plpgsql security definer set search_path = public as $$
+ begin
++  if public.is_student_profile(public.my_profile()) then raise exception 'Only alumni can reply'; end if;
+   update public.relay_messages
+      set reply_status = 'replied', reply_text = left(p_text, 5000), replied_at = now()
+    where id = p_id and recipient_id = any(public.my_ids());
+@@ -282,12 +288,16 @@
+ -- Tags are written by the browser and read by everyone, so only plain values
+ -- get through, plus the two lists the app keeps: why each alum was picked, and
+ -- who passed. A nested value could otherwise break the page for every reader.
++create or replace function public.small_value(v jsonb)
++returns boolean language sql immutable as $$
++  select case jsonb_typeof(v) when 'number' then abs(v::numeric) < 1e9 and scale(v::numeric) <= 6 else jsonb_typeof(v) in ('string', 'boolean') end;
++$$;
+ create or replace function public.clean_why(w jsonb)
+ returns jsonb language sql immutable as $$
+   select case when jsonb_typeof(w) = 'object' then coalesce((
+     select jsonb_object_agg(e.key, coalesce((
+       select jsonb_agg((select coalesce(jsonb_object_agg(f.key, case when jsonb_typeof(f.value) = 'string' then to_jsonb(left(f.value #>> '{}', 200)) else f.value end), '{}')
+-                        from jsonb_each(r) f where f.key in ('k', 'v', 'past') and jsonb_typeof(f.value) in ('string', 'number', 'boolean')))
++                        from jsonb_each(r) f where f.key in ('k', 'v', 'past') and public.small_value(f.value)))
+       from jsonb_array_elements(e.value) r where jsonb_typeof(r) = 'object'), '[]'))
+     from jsonb_each(w) e where jsonb_typeof(e.value) = 'array'), '{}') else '{}'::jsonb end;
+ $$;
+@@ -297,7 +307,7 @@
+     select jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'string' then to_jsonb(left(e.value #>> '{}', 200)) else e.value end)
+     from jsonb_each(t) e
+     where e.key in ('college', 'field', 'company', 'city', 'topic', 'audience', 'public', 'anonymous', 'wave')
+-      and jsonb_typeof(e.value) in ('string', 'number', 'boolean')), '{}')
++      and public.small_value(e.value)), '{}')
+     || case when t ? 'why' then jsonb_build_object('why', public.clean_why(t->'why')) else '{}' end
+     || case when jsonb_typeof(t->'passed') = 'array' then jsonb_build_object('passed', t->'passed') else '{}' end
+   else '{}'::jsonb end;
+@@ -314,6 +324,10 @@
+   new.asker_email := null;
+   new.tags := public.clean_tags(new.tags);
+   new.routed_to := public.adult_alumni(new.routed_to);
++  if new.tags ? 'why' then
++    new.tags := jsonb_set(new.tags, '{why}', coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(new.tags->'why') e where e.key = any(new.routed_to)), '{}'));
++  end if;
++  if length(new.tags::text) > 20000 then raise exception 'Too many details on that question'; end if;
+   if tg_op = 'INSERT' then
+     new.tags := new.tags - 'passed' - 'wave';
+     if length(trim(coalesce(new.question, ''))) = 0 or length(new.question) > 5000 then
+@@ -339,7 +353,7 @@
+     age := public.safe_jsonb(p.post_grad_program::text)->>'ageBand';
+     named := coalesce(new.tags->>'anonymous', 'true') = 'false'
+       and nullif(trim(coalesce(p.name, '')), '') is not null
+-      and coalesce(age = '18+', p.flow_type is distinct from 'student');
++      and not public.is_student_profile(p);
+     new.asker_label := case when named then trim(p.name) || ', ' || who else who end;
+     new.tags := jsonb_set(new.tags, '{anonymous}', to_jsonb(not named));
+   else
+@@ -369,13 +383,23 @@
+   mine text[] := public.my_ids();
+   o jsonb := to_jsonb(q) - 'asker_email';
+ begin
++  if not coalesce(q.asker_id = any(mine), false) then
++    if q.tags ? 'why' then
++      o := jsonb_set(o, '{tags,why}', coalesce((select jsonb_object_agg(e.key, e.value) from jsonb_each(q.tags->'why') e where e.key = any(mine)), '{}'));
++    end if;
++    o := o || coalesce((select jsonb_build_object('asker_label', coalesce('Class of ' || p.grad_year::text, 'Westlake') || case when p.flow_type = 'student' then ' student' else ' grad' end)
++      from public.user_profiles p where q.asker_id in (p.user_id::text, p.id::text) and public.is_student_profile(p) limit 1), '{}');
++  end if;
+   -- Who the asker connected with is between them and that alum.
+   if not coalesce(q.asker_id = any(mine), false) then
+     o := (o - 'asker_id') || jsonb_build_object('connect_with', to_jsonb(array(select x from unnest(q.connect_with) x where x = any(mine))));
+   end if;
+   o := jsonb_set(o, '{answers}', coalesce((
+-    select jsonb_agg(case when coalesce((a->>'student')::boolean, false) and not coalesce(a->>'alumId' = any(mine), false)
+-      then jsonb_set(a, '{alumId}', to_jsonb(coalesce(a->>'key', 'student'))) else a end)
++    select jsonb_agg(case when coalesce(a->>'student' = 'true', false) and not coalesce(a->>'alumId' = any(mine), false)
++      then jsonb_set(a, '{alumId}', to_jsonb(coalesce(a->>'key', 'student')))       when not coalesce(a->>'alumId' = any(mine), false) and exists (select 1 from public.user_profiles p where p.id::text = a->>'alumId' and public.is_student_profile(p))
++      then jsonb_build_object('alumId', 'student', 'student', true, 'alumName', coalesce('Class of ' || (a->>'alumClass'), 'Westlake') || ' grad',
++        'alumClass', a->'alumClass', 'text', a->'text', 'at', a->'at', 'helpful', a->'helpful', 'openToConnect', false)
++      else a end)
+     from jsonb_array_elements(q.answers) a), '[]'::jsonb));
+   return o;
+ end;
+@@ -411,7 +435,7 @@
+   if not exists (
+     select 1 from jsonb_array_elements(q.answers) a
+     where (a->>'alumId') = any(public.my_ids())
+-      and coalesce((a->>'openToConnect')::boolean, false)
++      and coalesce(a->>'openToConnect' = 'true', false)
+       and (a->>'alumId') = any(q.connect_with)
+   ) then return null; end if;
+   return public.contact_for(q.asker_id);
+@@ -469,9 +493,11 @@
+ begin
+   select * into q from public.chap_questions where id = p_id for update;
+   if not found or not (q.routed_to && mine) then raise exception 'This question was not sent to you'; end if;
++  if public.is_student_profile(public.my_profile()) then raise exception 'Only alumni can do that'; end if;
++  p_next := (public.adult_alumni(array[p_next]))[1];
+   why := coalesce(q.tags->'why', '{}'::jsonb);
+   why := why - mine;
+-  if p_next is not null and not (p_next = any(q.routed_to)) and not (p_next = any(mine)) and p_next <> q.asker_id then
++  if p_next is not null and not (p_next = any(q.routed_to)) and not (p_next = any(mine)) then
+     why := why || jsonb_build_object(p_next, coalesce(p_why, '[]'::jsonb));
+   else
+     p_next := null;
+@@ -521,8 +547,8 @@
+   if not found or not (q.asker_id = any(public.my_ids())) then raise exception 'Only the asker can do that'; end if;
+   update public.chap_questions set answers = coalesce((
+     select jsonb_agg(case when a->>'alumId' = p_alum
+-        or (coalesce((a->>'student')::boolean, false) and a->>'key' = p_alum)
+-      then jsonb_set(a, '{helpful}', to_jsonb(not coalesce((a->>'helpful')::boolean, false))) else a end)
++        or (coalesce(a->>'student' = 'true', false) and a->>'key' = p_alum)
++      then jsonb_set(a, '{helpful}', to_jsonb(not coalesce(a->>'helpful' = 'true', false))) else a end)
+     from jsonb_array_elements(q.answers) a), '[]'::jsonb)
+   where id = p_id returning * into q;
+   return public.question_out(q);
+@@ -535,7 +561,7 @@
+ begin
+   select * into q from public.chap_questions where id = p_id for update;
+   if not found or not (q.asker_id = any(public.my_ids())) then raise exception 'Only the asker can do that'; end if;
+-  if not exists (select 1 from jsonb_array_elements(q.answers) a where a->>'alumId' = p_alum and coalesce((a->>'openToConnect')::boolean, false)) then
++  if not exists (select 1 from jsonb_array_elements(q.answers) a where a->>'alumId' = p_alum and coalesce(a->>'openToConnect' = 'true', false)) then
+     raise exception 'That alum has not offered to connect';
+   end if;
+   update public.chap_questions set connect_with = array(select distinct x from unnest(q.connect_with || array[p_alum]) x)
+@@ -565,14 +591,14 @@
+     select * into p from public.user_profiles where id::text = rid or user_id::text = rid limit 1;
+     continue when not found or public.is_student_profile(p); -- students see questions in the app only
+     meta := public.safe_jsonb(p.post_grad_program::text);
+-    continue when not coalesce((meta->>'contactConsent')::boolean, false);
++    continue when coalesce(meta->>'contactConsent', '') <> 'true';
+     continue when p.email is null or position('@' in p.email) = 0;
+     -- No more than three questions a week by email.
+     continue when (select coalesce(sum(jsonb_array_length(o.items)), 0) from public.email_outbox o
+                    where o.to_email = p.email and o.created_at > now() - interval '7 days') >= 3;
+     item := jsonb_build_object('questionId', new.id, 'question', new.question);
+     select * into pending from public.email_outbox
+-      where to_email = p.email and sent_at is null and created_at > now() - interval '1 day'
++      where to_email = p.email and alum_id = rid and sent_at is null and created_at > now() - interval '1 day'
+       order by created_at desc limit 1;
+     if found then
+       if not exists (select 1 from jsonb_array_elements(pending.items) i where i->>'questionId' = new.id) then
+@@ -621,7 +647,7 @@
+     'groups', (select jsonb_agg(to_jsonb(g)) from public.group_memberships g where g.user_id = any(ids)),
+     'groupPosts', (select jsonb_agg(to_jsonb(g)) from public.group_posts g where g.author_id = any(ids)),
+     'messages', (select jsonb_agg(to_jsonb(r) - 'sender_email' - 'recipient_email') from public.relay_messages r where r.sender_id = any(ids) or r.recipient_id = any(ids)),
+-    'questionsAsked', (select jsonb_agg(to_jsonb(q) - 'asker_email') from public.chap_questions q where q.asker_id = any(ids)),
++    'questionsAsked', (select jsonb_agg(public.question_out(q)) from public.chap_questions q where q.asker_id = any(ids)),
+     'answersGiven', (select jsonb_agg(jsonb_build_object('question', q.question, 'answer', a)) from public.chap_questions q, jsonb_array_elements(q.answers) a where a->>'alumId' = any(ids))
+   );
+ end;
+@@ -652,6 +678,10 @@
+      or q.tags->'why' ?| ids or q.tags->'passed' ?| ids
+      or exists (select 1 from jsonb_array_elements(q.answers) a where a->>'alumId' = any(ids));
+ 
++  update public.email_outbox o set items = coalesce((select jsonb_agg(i) from jsonb_array_elements(o.items) i
++      where i->>'questionId' not in (select q.id from public.chap_questions q where q.asker_id = any(ids))), '[]')
++    where exists (select 1 from jsonb_array_elements(o.items) i join public.chap_questions q on q.id = i->>'questionId' where q.asker_id = any(ids));
++  delete from public.email_outbox where items = '[]' and sent_at is null;
+   delete from public.chap_questions where asker_id = any(ids);
+   delete from public.relay_messages where sender_id = any(ids) or recipient_id = any(ids);
+   delete from public.group_posts where author_id = any(ids);
+@@ -668,6 +698,12 @@
+ end;
+ $$;
+ 
++create or replace function public.is_adult_member(who text)
++returns boolean language sql stable security definer set search_path = public as $$
++  select exists (select 1 from public.user_profiles p where who in (p.user_id::text, p.id::text) and not public.is_student_profile(p));
++$$;
++revoke all on function public.is_adult_member(text) from public, anon;
++grant execute on function public.is_adult_member(text) to authenticated;
+ -- Who can call what ---------------------------------------------------------
+ -- Only used inside the functions here.
+ revoke all on function public.is_student_profile(public.user_profiles) from public, anon, authenticated;
+--- a/supabase/security_2_lockdown.sql
++++ b/supabase/security_2_lockdown.sql
+@@ -65,7 +65,8 @@
+ 
+ -- Group posts: members read; you post as yourself and delete your own posts.
+ grant select, insert, delete on public.group_posts to authenticated;
+-create policy group_posts_select on public.group_posts for select to authenticated using (true);
++create policy group_posts_select on public.group_posts for select to authenticated
++  using (public.is_adult_member(author_id) or author_id = any(public.my_ids()) or public.is_admin());
+ create policy group_posts_insert on public.group_posts for insert to authenticated
+   with check (author_id = any(public.my_ids()));
+ create policy group_posts_delete on public.group_posts for delete to authenticated
+@@ -90,6 +91,8 @@
+ create policy messages_insert on public.relay_messages for insert to authenticated
+   with check (sender_id = any(public.my_ids()));
+ 
++update public.relay_messages set reply_status = 'pending' where reply_status = 'replied';
++update public.chap_questions set id = id;
+ -- Questions: no direct reads, because a row's asker_id would match the
+ -- asker's profile in the directory, and most people ask anonymously. Members
+ -- read through visible_questions() and change questions only through the

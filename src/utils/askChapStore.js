@@ -337,7 +337,7 @@ export function canShowName(profile = {}, isStudent = false) {
 /** How an asker is shown: "Class of 2016 grad", or "Alex Rivera, Class of 2016 grad". */
 export function askerLabel(profile = {}, isStudent = false, named = false) {
   const y = parseInt(profile?.grad_year, 10);
-  const who = `${y ? `Class of ${y}` : 'Westlake'} ${isStudent ? 'student' : 'grad'}`;
+  const who = `${y ? `Class of ${y}` : 'Westlake'} ${isStudent && !(profile?.flow_type && profile.flow_type !== 'student') ? 'student' : 'grad'}`;
   return named ? `${String(profile.name).trim()}, ${who}` : who;
 }
 
@@ -499,11 +499,11 @@ export async function markHelpful(id, alumId) {
   return next;
 }
 
-/** How a student who answers is shown: never by name. */
-export const studentLabel = (year) => (year ? `Class of ${year} student` : 'Westlake student');
+/** How a student, or a new graduate under 18, is shown when they answer: never by name. */
+export const studentLabel = (year, grad = false) => `${year ? `Class of ${year}` : 'Westlake'} ${grad ? 'grad' : 'student'}`;
 
 export async function answerQuestion(id, { alum, text, openToConnect, isStudent = false, sample = null }) {
-  // Offline demo only: answering an example keeps a copy with your answer.
+  // Development only: answering an example keeps a copy with your answer.
   const q = _qs.find(x => x.id === id) || (_mode === 'local' ? sample : null);
   if (!q) return null;
   // The server builds the answer from the answerer's own profile.
@@ -511,7 +511,7 @@ export async function answerQuestion(id, { alum, text, openToConnect, isStudent 
   const answer = {
     alumId: String(alum.id),
     ...(isStudent
-      ? { student: true, alumName: studentLabel(alum.gradYear), openToConnect: false }
+      ? { student: true, alumName: studentLabel(alum.gradYear, alum.isGrad), openToConnect: false }
       : {
         alumName: alum.name,
         alumRole: [alum.primaryCareer, alum.company].filter(Boolean).join(' at '),

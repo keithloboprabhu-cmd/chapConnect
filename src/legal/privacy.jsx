@@ -16,7 +16,7 @@ const VISIBILITY = [
   ['Westlake activities, favorite classes and highlight', 'Yes', 'Yes', 'Yes'],
   ['Groups you join and what you post in them', 'Yes', 'Yes', 'Yes'],
   ['What you\'re happy to hear about, and whether you\'re open to students', 'Yes', 'Yes', 'Yes'],
-  ['Students: colleges, majors, careers and cities you\'re considering', 'Yes', 'Yes', 'Yes'],
+  ['Students: colleges, majors, careers and cities you\'re considering', 'No', 'No', 'Yes'],
   ['LinkedIn link, if it\'s how you want to be reached', 'Yes', 'Yes', 'Yes'],
   ['Email and other contact details', 'No', 'Yes, as explained below', 'Yes'],
   ['Messages you send', 'No', 'Only the person you sent it to', 'Yes'],
@@ -32,8 +32,9 @@ export function privacySections() {
       title: 'The short version',
       body: (
         <ul>
-          <li><strong>Other people on ChapConnect can see your profile.</strong> That includes your name, class year, city, college and work. We don't check that everyone who joins went to Westlake, so only add what you're comfortable with anyone here reading. <a href="#visibility">See exactly who can see what</a>.</li>
-          <li><strong>Your email and other contact details start out hidden.</strong> Sending someone a message shares your email address with them. Otherwise, people see your contact details only after you reply to them, or when you both agree to connect.</li>
+          <li><strong>If you're an alum, other people on ChapConnect can see your profile.</strong> That includes your name, class year, city, college and work. We don't check that everyone who joins went to Westlake, so only add what you're comfortable with anyone here reading. <a href="#visibility">See exactly who can see what</a>.</li>
+          <li><strong>Your email and other contact details start out hidden.</strong> People see them only after one of you replies to the other's message, or when you both agree to connect.</li>
+          <li><strong>If you're a current student, other members can't see your profile.</strong> They only see your class year, on questions you ask or answer.</li>
           <li>Your mailing address, if you give one, is never shown to other members.</li>
           <li>We never sell your information, and we never use it for advertising. ChapConnect has no ads, no ad trackers and no analytics cookies.</li>
           <li>Questions you ask are anonymous unless you choose to show your name. They show only your class year. Members under 18 are always anonymous when they ask, and students are when they answer.</li>
@@ -58,7 +59,7 @@ export function privacySections() {
       title: 'Who can see what',
       body: (
         <>
-          <p>ChapConnect is a directory, so other people seeing your profile is the point of it. This table shows what each group can see.</p>
+          <p>ChapConnect is a directory of alumni, so other people seeing your profile is the point of it. This table shows what each group can see of an alum's profile. Students aren't in the directory: only administrators can open a student's profile.</p>
           <div className="legal-table" role="region" aria-label="Who can see what" tabIndex={0}>
             <table>
               <thead>
@@ -87,12 +88,11 @@ export function privacySections() {
 
           <h3>When your contact details are shared</h3>
           <ul>
-            <li><strong>You send a message.</strong> Your email address goes with it, so the person can write back.</li>
-            <li><strong>One of you replies.</strong> Once either of you has replied to the other's message, you can each see the other's email and preferred contact details.</li>
+            <li><strong>One of you replies to a message.</strong> Sending a message doesn't share your email address. Once either of you has replied to the other's message, you can each see the other's email and preferred contact details.</li>
             <li><strong>You both agree to connect.</strong> If someone answers your question and offers to talk, and you say yes, you can each see the other's contact details.</li>
             <li><strong>You choose LinkedIn as the way to reach you.</strong> That link is part of your profile, and everyone on ChapConnect can see it.</li>
           </ul>
-          <p>These rules are the same for students and alumni.</p>
+          <p>Students don't send or receive messages. A student's contact details are shared only if they agree to connect with someone who answered their question.</p>
 
           <h3>Questions and answers</h3>
           <p>A question goes to a few alumni who fit it. If you leave it shared, everyone on ChapConnect can read it and its answers. If you make it private, only you, the alumni it was sent to and administrators can. Questions are anonymous to start with: they show “Class of [year]”, not your name, so leave out details that would give away who you are. If you turn off “Remain anonymous”, your name shows on that question. Members under 18 can't turn it off. Answers from alumni show the name, class year and job of the person who wrote them.</p>
@@ -198,13 +198,13 @@ export function privacySections() {
       body: (
         <>
           <p>ChapConnect is not for children under {LEGAL.minimumAge}. We ask your age range when you sign up, and we don't let anyone who says they're under {LEGAL.minimumAge} create an account. If we learn that a child under {LEGAL.minimumAge} has given us information, we delete it. If you believe that has happened, email {mail()}.</p>
-          <p><strong>Adults on ChapConnect can see student profiles,</strong> including the student's name, class year, city, Westlake activities, and the colleges, majors, careers and cities they're considering. If you're a student, add only what you and your parent or guardian are comfortable with.</p>
+          <p><strong>Other members can't see student profiles.</strong> A student's name, city, activities and plans aren't in Find, Groups or the directory, and students don't send or receive messages. What other members see is the class year on questions a student asks or answers. Our administrators can open student profiles. The same goes for a new graduate who tells us they're under 18.</p>
           <p>For members aged {LEGAL.minimumAge} to 17, we:</p>
           <ul>
             <li>collect only what the service needs;</li>
             <li>never sell their information or share it for advertising, and never show them targeted ads;</li>
             <li>never collect their precise location (only the city they type in);</li>
-            <li>keep their contact details hidden until they message someone, one of them replies, or they agree to connect;</li>
+            <li>keep their contact details hidden unless they agree to connect with someone who answered their question;</li>
             <li>show only their class year, not their name, on questions they ask or answer, with no way to turn that off;</li>
             <li>require adults on ChapConnect to follow the safety rules in our Terms.</li>
           </ul>

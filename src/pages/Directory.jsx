@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import { fadeUp, staggerDelay } from '../lib/motion';
 import { RowSkeleton } from '../components/ui/Skeleton';
-import { directoryProfiles, selectAll } from '../utils/supabaseClient';
+import { directoryProfiles, selectAll, supabase } from '../utils/supabaseClient';
+import { isStudentProfile } from '../utils/studentPrivacy';
 import { Search, ArrowLeft, ArrowRight, Mail, CheckCircle2 } from 'lucide-react';
 import SendMessageModal from '../components/SendMessageModal';
 import { isContactUnlocked } from '../utils/messageRelayStore';
@@ -22,6 +23,14 @@ export default function Directory({ session }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [messagingTarget, setMessagingTarget] = useState(null);
+  // Students ask on the Ask page rather than writing to someone directly.
+  const [asStudent, setAsStudent] = useState(false);
+  const myId = session?.user?.id;
+  useEffect(() => {
+    if (!myId) return;
+    supabase.from('user_profiles').select('flow_type, grad_year, post_grad_program').eq('user_id', myId).limit(1).maybeSingle()
+      .then(({ data }) => setAsStudent(isStudentProfile(data)));
+  }, [myId]);
 
   useEffect(() => {
     async function fetchDirectory() {
@@ -43,7 +52,6 @@ export default function Directory({ session }) {
           college: r.college,
           career: r.career || 'Westlake Alum',
           company: r.company,
-          email: r.email,
           location: r.location,
         })),
         ...(mentorsRes.data || []).map(r => ({
@@ -54,7 +62,6 @@ export default function Directory({ session }) {
           college: r.college,
           career: r.current_position || r.role || 'Established Alumni',
           company: r.company,
-          email: '',
           location: r.location,
         }))
       ].filter(r => r.name).sort((a, b) => a.name.localeCompare(b.name));
@@ -112,8 +119,8 @@ export default function Directory({ session }) {
           </div>
           <h1 className="mt-10 sm:mt-14 font-heading text-5xl sm:text-6xl font-semibold text-on-navy">Chap Directory</h1>
           <p className="mt-4 max-w-md text-base sm:text-lg leading-relaxed text-on-navy-muted">
-            Every Chap on ChapConnect, A to Z. Find someone by name and message
-            them. Their email stays hidden until they reply.
+            Westlake alumni, A to Z. Find someone by name and message them.
+            Their email stays hidden until they reply.
           </p>
         </div>
         <RoadMap ground="#102047" className="-mt-4 block h-[104px] w-full text-[#F4EEE1] opacity-50 lg:hidden" />
@@ -247,6 +254,7 @@ export default function Directory({ session }) {
                 isOpen={Boolean(messagingTarget)}
                 onClose={() => setMessagingTarget(null)}
                 recipient={messagingTarget}
+                asStudent={asStudent}
                 currentUser={session}
                 defaultSubject={`Hello from ${session?.user?.user_metadata?.full_name || 'a fellow Chap'}`}
                 defaultBody={`Hi ${messagingTarget?.name ? messagingTarget.name.split(' ')[0] : 'there'},\n\nI found you in the ChapConnect directory and wanted to say hello. I'd love to hear what you've been up to since Westlake.`}

@@ -4,7 +4,7 @@
 const CLEAN = /\s*\(\d+% weight\)/g;
 
 /** Short, readable names for long college names, for tight labels. */
-const KNOWN = {
+export const KNOWN = {
   'University of Texas at Austin': 'UT Austin',
   'Texas A&M University': 'Texas A&M',
   'Southern Methodist University': 'SMU',
@@ -59,23 +59,6 @@ export function trailStops(c = {}, shared = null) {
     });
   }
   return stops;
-}
-
-/**
- * One plain sentence about where your trails meet and part, used in place of
- * a generic match reason. Empty when Westlake is all you share: every Chap
- * shares that, so saying it on every card says nothing.
- */
-export function trailVerdict(threads = []) {
-  const s = sharedStops(threads);
-  const extra = threads.map((x) => String(x).replace(CLEAN, '')).find((x) => /at Westlake|loved|Same class|classes apart|around the same time/.test(x));
-  let line = '';
-  if (s.college && s.work) line = `Same college and same field as you.`;
-  else if (s.college) line = `Went to the same college as you.`;
-  else if (s.work) line = `Works in the same field as you.`;
-  else if (s.nearCollege) line = `Went to a college like yours.`;
-  const more = s.city ? `You both live in ${s.city.replace(/,.*$/, '')}.` : extra ? `${extra}.` : '';
-  return [line, more].filter(Boolean).join(' ');
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

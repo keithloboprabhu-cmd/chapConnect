@@ -34,7 +34,6 @@ function uuid() {
   return `id-${Date.now().toString(36)}-${(_c++).toString(36)}`;
 }
 
-export function crmMode() { return _mode; }
 
 // Hydrate the cache. Tries Supabase; falls back to localStorage on any error.
 export async function initCRM() {
@@ -147,29 +146,3 @@ export function seedIfEmpty(contacts) {
   localStorage.setItem(K_SEEDED, '1');
 }
 
-// Supabase mode: push the identical generated history to the server so every
-// device sees the same numbers. Deliberately NOT automatic — it's wired to an
-// explicit admin button, because writing synthetic gifts into a live donations
-// table should always be a decision someone makes on purpose.
-//
-// Gift ids are derived from the contact, so re-running upserts the same rows
-// instead of stacking duplicates. Returns { inserted } or throws.
-export async function seedSupabaseDemo(contacts, { replace = false } = {}) {
-  if (_mode !== 'supabase') throw new Error('Not connected to Supabase — run supabase/crm_setup.sql first.');
-  const rows = generateDonations(contacts);
-  if (replace) {
-    const { error } = await supabase.from('donations').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    if (error) throw error;
-  }
-  // Chunked: a single 1000-row insert can exceed the request size limit.
-  for (let i = 0; i < rows.length; i += 200) {
-    const chunk = rows.slice(i, i + 200).map(r => ({
-      id: r.id, contact_id: r.contactId, contact_name: r.contactName, amount: r.amount,
-      date: r.date, campaign: r.campaign, method: r.method, note: r.note,
-    }));
-    const { error } = await supabase.from('donations').upsert(chunk, { onConflict: 'id' });
-    if (error) throw error;
-  }
-  _don = rows;
-  return { inserted: rows.length };
-}

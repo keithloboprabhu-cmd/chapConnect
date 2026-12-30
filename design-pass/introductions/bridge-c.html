@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home: the letter crosses</title>
+<link rel="stylesheet" href="kit/kit.css">
+<style>
+/* FOLD ARITHMETIC. The sheet is the one flexible row, so the buttons sit at the same height for every person.
+   "Words" is what the message box gets once the sheet's own chrome is taken off.
+
+   1440 x 900. Header 150, so 750. The quiet row takes 52, which leaves .fold 698.
+     strip 230 + pad 18 + name 32 + gap 4 + why 28 + their line 26 + gap 16 + sheet S + gap 14 + buttons 48 + pad 10 = 426 + S
+     S = 272. Chrome is 84 (borders 2, padding 30, label 20, gap 6, signature 26), so the words get 188.
+     180 characters over 990px: 4 lines of 46 = 185 at 35px, or 4 of 41 = 164 at 31px. If why wraps, words drop to 160.
+
+   390 x 844. Header 94, bar 76, so .fold is 674. The quiet row is below the fold.
+     strip 150 + pad 12 + name 24 + job 20 + gap 4 + why W + gap 10 + S + gap 8 + line under the box 38 + gap 8 + buttons 48 + pad 10 = 332 + W + S
+     W = 63 (110 characters, three lines at 15px): S = 279. Chrome is 66, so the words get 213: 180 characters at 20px is 7 lines of 27 = 189.
+     Last person adds 19. Someone who shares only Westlake also gets their own line, 40 (two rows).
+     Smallest S is 66 + 88 = 154. Everything at once, with name and job both wrapping and a three-row line:
+     332 + 63 + 19 + 59 + 24 + 20 + 154 = 671, still inside 674.
+
+   Short windows (their own line is dropped, the strip and the box shrink).
+   1366 x 650: 500 under the header. 182 + 12 + 28 + 4 + 28 + 10 + S 148 + 10 + 48 = 470 to the bottom of the button; 498 if why wraps.
+   390 x 664: 494 between header and bar. 134 + 8 + 24 + 20 + 4 + W + 8 + S 116 + 6 + 38 + 6 + 48 = 412 + W to the bottom of the
+     button: 454 for a two-line why, 473 if that is also the last person, 494 with a three-line why as well. */
+:root { --gut:40px; --strip:max(230px, 12.64vw); }
+body { background:var(--paper); }
+.fold { display:flex; flex-direction:column; min-height:calc(100vh - 202px); min-height:calc(100svh - 202px); }
+.wrap { width:100%; max-width:1120px; margin:0 auto; padding:0 var(--gut); }
+
+/* The strip */
+.strip { position:relative; height:var(--strip); overflow:hidden; background:var(--sky); flex:none; }
+.strip > svg { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.dark .strip > svg { filter:brightness(.82) saturate(.92); }
+.over { position:absolute; inset:0; pointer-events:none; }
+.at { position:absolute; }
+.stand { transform:translate(-50%,-100%); } .ring { display:block; padding:3px; border-radius:50%; background:#F4EEE1; } .ring .face { display:grid; }
+.tag { transform:translateX(-50%); } .tag span { display:block; padding:0 9px; background:#F4EEE1; color:#102047; font:700 14px/22px var(--body); border-radius:3px; white-space:nowrap; }
+.sign { transform:translate(-50%,-100%); width:max-content; }
+.sign span { display:block; padding:6px 13px; background:#102047; color:#F4EEE1; border:2px solid #F4EEE1; border-radius:5px; font:700 15px/20px var(--head); text-align:center; text-wrap:balance; }
+.sign.one span { font-size:20px; line-height:26px; font-weight:800; }
+.paper { opacity:0; transform:translate(-50%,-100%); } .paper svg { display:block; }
+
+/* Their half draws, then the sign, then the person: done at 780ms. */
+.theirs .d { stroke-dasharray:1 2; animation:draw .38s var(--out) both; }
+.theirs .h { animation:show .16s linear both; }
+.sign span { animation:rise .26s .32s var(--out) both; }
+.them > span { animation:rise .28s .5s var(--out) both; }
+@keyframes draw { from { stroke-dashoffset:1.01; } to { stroke-dashoffset:0; } }
+@keyframes show { from { opacity:0; } }
+@keyframes rise { from { opacity:0; transform:translateY(9px); } }
+/* Your half follows --p: up to .8 as you edit, .92 while sending, 1 only when it has really gone. */
+.mine .d { stroke-dasharray:1 2; stroke-dashoffset:calc(1.01 - 1.01 * var(--p, 0)); transition:stroke-dashoffset .4s var(--out); }
+.mine .h { opacity:0; transition:opacity .2s; } .mine .h.on { opacity:var(--o, 1); }
+.ghost { transition:opacity .3s; }
+.paper.there { opacity:1; transform:translate(calc(-50% + var(--dx)),-100%); }
+.paper.go { animation:cross .7s .15s cubic-bezier(.45,.05,.3,1) both; }
+@keyframes cross { 0% { opacity:0; transform:translate(-50%,-100%); } 12% { opacity:1; transform:translate(-50%,-100%); } 100% { opacity:1; transform:translate(calc(-50% + var(--dx)),-100%); } }
+.calm *, .calm *::before { animation:none!important; transition:none!important; }
+
+/* Who and why */
+.who { padding-top:18px; flex:none; }
+.name { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:18px; }
+h1 { font-size:26px; line-height:32px; } h1:focus { outline:none; }
+h1 .year { font-size:.52em; vertical-align:.28em; margin-left:.25em; }
+.job { font-size:16px; line-height:24px; color:var(--muted); }
+.why { margin-top:4px; font-size:18px; line-height:28px; text-wrap:pretty; }
+.line { font-size:16px; line-height:24px; margin-top:2px; color:var(--muted); text-wrap:pretty; }
+
+/* The letter */
+form { flex:1 1 auto; display:flex; flex-direction:column; margin-top:16px!important; padding-bottom:10px!important; }
+.sheet { flex:1 1 auto; max-height:330px; min-height:0; display:flex; flex-direction:column; padding:16px 24px 14px; background:var(--surface); border:1px solid var(--rule-strong); border-radius:4px; }
+.sheet:focus-within { border-color:var(--ink); }
+.sheet label { font-size:14px; line-height:20px; font-weight:600; color:var(--muted); margin-bottom:6px; }
+textarea { display:block; width:100%; flex:1 1 0; min-height:110px; margin:0; padding:0; border:0; border-radius:2px; background:none; resize:none; overflow:auto; font-family:var(--head); font-weight:600; line-height:1.32; letter-spacing:-.008em; color:var(--ink); caret-color:var(--action-text); }
+textarea:focus-visible { outline:2px solid var(--action-text); outline-offset:4px; }
+.signed { font:600 17px/26px var(--head); color:var(--muted); text-align:right; }
+.sent { flex:1 1 0; min-height:140px; overflow:auto; } .sent:focus { outline:none; }
+.sent h2 { font-size:34px; } .sent p { margin-top:8px; font-size:17px; } .sent blockquote { margin:14px 0 0; padding-top:12px; border-top:1px solid var(--rule); font:600 17px/1.5 var(--head); color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere; }
+[hidden] { display:none!important; }
+
+/* Send */
+.foot { flex:none; margin-top:14px; display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:22px; min-height:48px; }
+.acts { grid-row:1 / span 2; display:flex; gap:12px; } .acts .btn { min-width:158px; }
+.under { font-size:15px; line-height:22px; color:var(--muted); }
+.under b { display:block; font-weight:650; color:var(--action-text); }
+.last { grid-column:2; font-size:14px; line-height:20px; color:var(--muted); }
+.btn[aria-disabled=true] { cursor:default; } #send[aria-disabled=true] { background:#A80D26; }
+.btn.quiet[aria-disabled=true] { color:var(--faint); border-color:var(--rule); }
+.under:has(+ .last[hidden]) { grid-row:1 / span 2; grid-column:2; } .under[hidden] + .last { grid-row:1 / span 2; }
+.acts:not(:has(.btn:not([hidden]))) { display:none; } .acts:not(:has(.btn:not([hidden]))) ~ .last { grid-column:1 / -1; }
+.quietrow { display:flex; gap:28px; height:52px; align-items:center; border-top:1px solid var(--rule); font-size:15px; }
+.quietrow a { display:inline-flex; align-items:center; min-height:44px; color:var(--ink); font-weight:600; text-underline-offset:4px; }
+
+@media (max-width:639px) {
+  :root { --gut:16px; --strip:150px; }
+  .fold { min-height:calc(100vh - 170px); min-height:calc(100svh - 170px); }
+  .tag { display:none; }
+  .sign span { font-size:12px; line-height:15px; padding:4px 8px; } .sign.one span { font-size:17px; line-height:22px; }
+  .who { padding-top:12px; } h1 { font-size:19px; line-height:24px; } .job { font-size:14px; line-height:20px; flex-basis:100%; } .why { font-size:15px; line-height:21px; }
+  .line { display:none; font-size:14px; line-height:19px; }
+  form { margin-top:10px!important; }
+  .sheet { max-height:none; padding:10px 15px; } textarea { min-height:88px; } .sheet label { font-size:13px; line-height:18px; margin-bottom:4px; } .signed { font-size:15px; line-height:22px; }
+  .sent h2 { font-size:23px; } .sent p { font-size:15px; margin-top:4px; } .sent blockquote { font-size:15px; margin-top:8px; padding-top:8px; }
+  .foot { display:flex; flex-direction:column; align-items:stretch; gap:8px; margin-top:8px; }
+  .under { order:-1; font-size:13.5px; line-height:19px; } .acts .btn { flex:1; min-width:0; padding:0 10px; }
+  .last { order:-1; font-size:13.5px; line-height:19px; } .under:not([hidden]) + .last { margin-top:-8px; } /* above the buttons, so they never move */
+  .quietrow { height:auto; gap:4px 24px; flex-wrap:wrap; padding-top:8px; padding-bottom:8px; }
+}
+/* Sharing only Westlake is a short reason, so on a phone that is when their own line earns the room. */
+@media (max-width:639px) and (min-height:800px) { .thin .line { display:block; } }
+
+/* Short windows: a small laptop, or a phone browser with its toolbars showing. */
+@media (min-width:640px) and (max-height:780px) {
+  :root { --strip:max(182px, 12.64vw); }
+  .fold { min-height:calc(100vh - 150px); min-height:calc(100svh - 150px); }
+  .sign span { font-size:14px; line-height:18px; padding:4px 11px; }
+  .who { padding-top:12px; } h1 { font-size:22px; line-height:28px; } .line { display:none; } form { margin-top:10px!important; } .foot { margin-top:10px; } textarea { min-height:64px; }
+}
+@media (max-width:639px) and (max-height:740px) {
+  :root { --strip:134px; }
+  .who { padding-top:8px; } form { margin-top:8px!important; padding-bottom:6px!important; } .foot { margin-top:6px; gap:6px; }
+  .under:not([hidden]) + .last { margin-top:-6px; } .sheet { padding:7px 15px; } textarea { min-height:56px; }
+}
+</style>
+</head>
+<body>
+<script src="kit/bird.js"></script>
+<script src="kit/kit.js"></script>
+<script src="kit/people.js"></script>
+<script src="kit/art.js"></script>
+<script>Kit.shell('Home');</script>
+
+<main>
+  <div class="fold">
+    <div class="strip" id="strip"><div class="over" id="over" aria-hidden="true"></div></div>
+    <section class="who wrap" id="who" aria-labelledby="name">
+      <div class="name"><h1 id="name" tabindex="-1"></h1><p class="job" id="job"></p></div>
+      <p class="why" id="why"></p>
+      <p class="line" id="line"></p>
+      <p class="sr" id="shares"></p>
+    </section>
+    <form class="wrap" id="form" novalidate>
+      <div class="sheet">
+        <label for="msg" id="label"></label>
+        <textarea id="msg" aria-describedby="under" spellcheck="true"></textarea>
+        <div class="sent" id="sent" role="group" tabindex="-1" aria-labelledby="sentTo" aria-describedby="sentHow" hidden>
+          <h2 id="sentTo"></h2><p id="sentHow"></p><blockquote id="sentWords"></blockquote>
+        </div>
+        <p class="signed" id="signed"></p>
+      </div>
+      <div class="foot">
+        <div class="acts"><button class="btn" id="send" type="submit"></button><button class="btn quiet" id="next" type="button"></button></div>
+        <p class="under" id="under"><span id="goes"></span><b id="err" role="alert"></b></p>
+        <p class="last" id="last"></p>
+      </div>
+    </form>
+  </div>
+  <div class="wrap"><nav class="quietrow" aria-label="More"><a href="#find">See everyone in Find</a><a href="#ask">Open questions in Ask</a></nav></div>
+  <p class="sr" id="live" aria-live="polite"></p>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const FAIL = new URLSearchParams(location.search).get('fail') === '1';
+  const viewer = PEOPLE.viewers[Kit.as] || PEOPLE.viewers.chicago;
+  let list = PEOPLE.intros[Kit.as] || PEOPLE.intros.chicago;
+  if (Kit.data === 'empty') list = list.slice(-1);
+  document.documentElement.classList.toggle('calm', Kit.calm);
+
+  const firstName = n => n.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.\s+/, '').split(' ')[0];
+  const student = !!viewer.student, seenAs = "a Westlake student";
+  const state = list.map(p => ({ draft: p.first, sent: '', err: '' }));
+  let at = 0, busy = false;
+
+  /* ---------- the strip: one mapping for the art and everything standing on it ---------- */
+  const DARK = '#4E2615', RUST = '#8A4527', LIT = '#C2703F', CREAM = '#F4EEE1';
+  $('strip').insertAdjacentHTML('afterbegin', HERO.svg({ bridge: false, between: '<g class="span"></g>' }));
+  const art = $('strip').querySelector('svg'), span = art.querySelector('.span'), over = $('over');
+  const YOU = 489, BENCH = 520, them = () => w < 640 ? 924 : 912; // the benches nearest the bridge
+  let s = 1, y0 = 0, w = 0;
+
+  function layout() {
+    w = $('strip').clientWidth; const h = $('strip').clientHeight; if (!w || !h) return;
+    // Phone: 560 units across (440 to 1000). Desktop: 1200 across (120 to 1320), so the arch is 310px wide.
+    // Zoom out if the strip is too shallow to hold the sign above the crown, but never past the 1440 units there are.
+    const signRoom = w < 640 ? 42 : h < 230 ? 50 : 58;
+    s = Math.max(w / 1440, Math.min(Math.max(w / 1200, Math.min(w / 560, 1.1)), (h - signRoom) / 132)); y0 = 620 - h / s;
+    art.setAttribute('viewBox', `${720 - w / 2 / s} ${y0} ${w / s} ${h / s}`);
+    const put = (sel, x, y) => { const e = over.querySelector(sel); if (e) { e.style.left = w / 2 + (x - 720) * s + 'px'; e.style.top = (y - y0) * s + 'px'; } return e; };
+    put('.you', YOU, BENCH + 1); put('.them', them(), BENCH + 1); put('.tag', them(), BENCH + 4);
+    const sign = put('.sign', 720, 488); if (sign) {
+      sign.style.width = ''; sign.style.maxWidth = signCap() + 'px';
+      const plate = sign.firstChild, r = document.createRange(), c = getComputedStyle(plate); r.selectNodeContents(plate); // hug wrapped text
+      sign.style.width = Math.ceil(r.getBoundingClientRect().width) + 1 + 2 * (parseFloat(c.paddingLeft) + parseFloat(c.borderLeftWidth)) + 'px';
+    }
+    const paper = put('.paper', 540, 544); if (paper) paper.style.setProperty('--dx', 326 * s + 'px');
+  }
+  // The sign is centred on the crown, so the nearer face (theirs) sets its width: 222px on a phone, 381px at 1440.
+  const signCap = () => 2 * ((them() - 720) * s - (faceSize() + 6) / 2 - 6);
+  const faceSize = () => w < 640 ? 44 : 62;
+
+  // y of the arch at x. The real bridge's curves, cut at the crown: theirs runs from their bluff, yours from yours.
+  const archY = x => { const t = (x - 591) / 258; return 602 - 408 * t * (1 - t); };
+  function bridge() {
+    const d = (path, color, width, extra = '') => `<path class="d" pathLength="1" d="${path}" fill="none" stroke="${color}" stroke-width="${width}" ${extra}/>`;
+    const half = (side) => {
+      const mine = side < 0, X = n => mine ? n : 1440 - n; let posts = '';
+      for (const n of [600, 610, 620, 640, 650, 660, 670, 680, 690, 700, 710]) {
+        const x = X(n), pier = n < 630, reach = Math.max((n - 494) / 226, (n - 591) / 129) + .02;
+        posts += `<path class="h" data-at="${reach.toFixed(2)}" style="--o:${pier ? 1 : .85};animation-delay:${Math.round(reach * 260)}ms" d="M${x} ${archY(n).toFixed(1)}V548" stroke="${DARK}" stroke-width="${pier ? 2.4 : 1}" ${mine ? '' : `opacity="${pier ? 1 : .85}"`}/>`;
+      }
+      return d(`M${X(594)} 598 Q${X(657)} 494 720 494`, DARK, 4.5) + posts
+        + d(`M${X(591)} 602 Q${X(655.5)} 500 720 500`, RUST, 7) + d(`M${X(591)} 599.6 Q${X(655.5)} 497.6 720 497.6`, LIT, 1.5)
+        + d(`M${X(494)} 550.5H720`, DARK, 8) + d(`M${X(494)} 548H720`, RUST, 3.2) + d(`M${X(494)} 544H720`, CREAM, 1.2, 'opacity=".85"');
+    };
+    span.innerHTML = `<path class="ghost" d="M591 602 Q655.5 500 720 500M494 548H720" fill="none" stroke="${CREAM}" stroke-width="1.6" stroke-dasharray="4 5"/>`
+      + `<g class="theirs"><path class="h" d="M722 484V500" stroke="${DARK}" stroke-width="3.5" style="animation-delay:300ms"/>${half(1)}</g><g class="mine">${half(-1)}</g>`;
+  }
+  function reach(p) {
+    const mine = span.querySelector('.mine'); mine.style.setProperty('--p', p);
+    mine.querySelectorAll('.h').forEach(e => e.classList.toggle('on', p >= Math.min(1, +e.dataset.at)));
+    span.querySelector('.ghost').style.opacity = p >= 1 ? 0 : .8;
+  }
+  // How much of the line is now yours: the stretch that differs from ours. 24 characters is plenty.
+  function owned() {
+    const a = list[at].first, b = state[at].draft; if (!b.trim() || a === b) return 0;
+    let i = 0, j = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    return Math.min(.8, .12 + (Math.max(a.length - i - j, b.length - i - j) / 24) * .68);
+  }
+
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  // A college the viewer is only considering is not something they share yet, so the sign says so.
+  const shared = p => p.shared.map((t, i) => (viewer.looking || []).includes(t) ? `${t} (on your list)` : i && /^(Same|Class) /.test(t) ? t[0].toLowerCase() + t.slice(1) : t).join(', ');
+  const SHEET = '<svg width="32" height="22" viewBox="0 0 32 22"><path d="M1.5 5L11 2L21 5L30.5 2V17L21 20L11 17L1.5 20Z" fill="#FFFDF8" stroke="#102047" stroke-width="1.6" stroke-linejoin="round"/><path d="M11 2L21 5V20L11 17Z" fill="#DDD2B8" stroke="#102047" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+
+  function scene() {
+    const p = list[at]; bridge();
+    over.innerHTML = `<div class="at paper${state[at].sent ? ' there' : ''}">${SHEET}</div>`
+      + `<div class="at stand you"><span class="ring">${Kit.face(viewer.name, faceSize(), true)}</span></div>`
+      + `<div class="at sign${p.shared.length === 1 ? ' one' : ''}"><span>${esc(shared(p))}</span></div>`
+      + `<div class="at stand them"><span class="ring">${Kit.face(p.name.replace(/^Dr\. /, ''), faceSize())}</span></div>`
+      + `<div class="at tag them"><span>${esc(firstName(p.name))}</span></div>`;
+    layout(); reach(state[at].sent ? 1 : owned());
+  }
+
+  /* ---------- the letter ---------- */
+  const msg = $('msg'); let size = 0;
+  const sizes = () => w < 640 ? [30, 26, 23, 20] : [46, 40, 35, 31, 27, 23, 20];
+  // Largest size that shows the whole message. Shrinks as you type, never grows under your hands.
+  function fit(from = size) {
+    if (msg.hidden) return; const all = sizes();
+    for (size = Math.min(from, all.length - 1); ; size++) { msg.style.fontSize = all[size] + 'px'; if (size === all.length - 1 || msg.scrollHeight <= msg.clientHeight + 1) break; }
+  }
+
+  function words() {
+    const p = list[at], st = state[at], who = firstName(p.name), end = at === list.length - 1, only = list.length === 1;
+    $('label').textContent = `Your ${student ? 'question for' : 'message to'} ${who}. Change any of it.`;
+    $('label').hidden = msg.hidden = $('signed').hidden = !!st.sent; $('sent').hidden = !st.sent;
+    if (msg.value !== st.draft) msg.value = st.draft;
+    msg.readOnly = busy;
+    $('signed').textContent = student ? 'A Westlake student' : `${viewer.name}, class of ${viewer.year}`;
+    if (st.sent) {
+      $('sentTo').textContent = `Sent to ${p.name}.`;
+      $('sentHow').textContent = student ? `It’s on the Ask page, signed “a Westlake student”. If ${who} answers, everyone can read it there.` : `If ${who} writes back, it will come to your own email.`;
+      $('sentWords').textContent = st.sent;
+    }
+    $('send').hidden = !!st.sent; $('send').textContent = busy ? 'Sending' : `${student ? 'Ask' : 'Email'} ${who}`;
+    $('send').setAttribute('aria-disabled', busy);
+    $('goes').textContent = student ? `Goes on the Ask page as “a Westlake student”, not your name.` : `This goes to ${who}’s email. They won’t see your address unless they reply.`;
+    $('goes').hidden = !!st.err; $('under').hidden = !!st.sent;
+    if ($('err').textContent !== st.err) $('err').textContent = st.err;
+    const label = end ? `Back to ${firstName(list[0].name)}` : 'Someone else';
+    if ($('next').textContent !== label) { if ($('next').textContent) settle(); $('next').textContent = label; }
+    $('next').hidden = only; $('next').setAttribute('aria-disabled', busy);
+    $('last').hidden = !end; $('last').textContent = lastLine();
+  }
+  // When a button changes what it does under a fast finger, it waits for a half-second pause before it listens again.
+  let quietUntil = 0;
+  function settle() { quietUntil = performance.now() + 500; }
+  const lastLine = () => { const who = firstName(list[at].name); return list.length === 1 ? `${who} is the one person we have for you so far.` : `${who} is the last of ${list.length} for now.`; };
+
+  let sayT; function say(t) { clearTimeout(sayT); $('live').textContent = ''; sayT = setTimeout(() => { $('live').textContent = t; }, 60); }
+
+  function show(i, announce) {
+    at = i; const p = list[i];
+    $('name').innerHTML = `${esc(p.name)} ${Kit.year(p.year)}`; $('job').textContent = p.now.includes(p.city.split(',')[0]) ? p.now : `${p.now}. ${p.city}`; $('why').textContent = p.why;
+    $('line').textContent = `In ${firstName(p.name)}’s words: “${p.line}”`; $('who').classList.toggle('thin', p.shared.length === 1);
+    $('shares').textContent = `The bridge between you and ${firstName(p.name)} carries what connects you: ${shared(p)}.`;
+    scene(); words(); msg.scrollTop = 0; fit(0);
+    if (announce) say(`Now showing ${p.name}, class of ${p.year}. ${p.why}${i === list.length - 1 ? ' ' + lastLine() : ''}`);
+  }
+
+  /* ---------- actions ---------- */
+  msg.addEventListener('input', () => { const st = state[at]; st.draft = msg.value; if (st.err) { st.err = ''; words(); } reach(owned()); fit(); });
+
+  // One button walks the list and, at the end, goes back to the start. It stays in place, so focus stays on it.
+  $('next').addEventListener('click', () => {
+    if (busy) return; if (performance.now() < quietUntil) return settle();
+    show(at === list.length - 1 ? 0 : at + 1, true);
+  });
+
+  // 16: nothing that names her or says how to reach her goes out. A browser check is a courtesy; the server must run the same one.
+  const REACH = [/@/, /#\d{3,}/, /https?:|www\.|\w\.(com|net|org|edu|gg|io|ee|ly|tv)\b|\bt\.me\b/i,
+    /\b(instagram|insta|snap|snapchat|discord|tik ?tok|whats ?app|telegram|facetime|gmail|icloud|(my|on) ig)\b/i, /\b\d{3}[-.]\d{4}\b/];
+  function problem(text) {
+    if (!text) return 'Write something first.';
+    if (student) {
+      const who = firstName(list[at].name), parts = viewer.name.split(' ');
+      const named = new RegExp(`(^|[^\\p{L}])(${parts.join('|')})(?![\\p{L}])`, 'iu').test(text) || text.toLowerCase().replace(/[^\p{L}]/gu, '').includes(parts.join('').toLowerCase());
+      if (named) return `Take out your name first. ${who} should only see “${seenAs}”.`;
+      const phone = (text.match(/\d[\d\s().+\-–—_/]*/g) || []).some(run => run.replace(/\D/g, '').length >= 10);
+      if (phone || REACH.some(x => x.test(text))) return 'Take out any phone number, email, link or social account first. Everyone can read this question.';
+    }
+    return '';
+  }
+  // Pretend request. In the app this resolves only when the mail service has accepted the message.
+  const request = () => new Promise((ok, no) => setTimeout(() => FAIL ? no(new Error('fail')) : ok(), 700));
+
+  // aria-disabled with a guard, not `disabled`, so keyboard focus stays on the button while it sends.
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault(); const st = state[at], p = list[at]; if (busy || st.sent) return;
+    const text = msg.value.trim(); st.err = '';
+    const bad = problem(text); if (bad) { st.err = bad; words(); fit(); msg.focus(); return; }
+    busy = true; words(); fit(); reach(.92); say(`Sending to ${firstName(p.name)}.`);
+    let ok = true; try { await request(); } catch { ok = false; }
+    busy = false;
+    if (!ok) { st.err = 'That didn’t send. Your message is still here.'; words(); fit(); reach(owned()); return; }
+    st.sent = text; words(); settle(); reach(1); // settle: the other button slides under the pointer when Send goes
+    over.querySelector('.paper').classList.add(Kit.calm ? 'there' : 'go');
+    $('sent').scrollTop = 0; $('sent').focus({ preventScroll: true });
+  });
+
+  layout(); show(0, false);
+  let lastW = w;
+  const refit = () => { const small = lastW < 640; layout(); if ((w < 640) !== small) scene(); lastW = w; fit(0); };
+  new ResizeObserver(refit).observe($('strip')); addEventListener('resize', refit); // resize too: a height change can leave the strip alone
+  if (document.fonts) { document.fonts.ready.then(refit); document.fonts.addEventListener('loadingdone', refit); }
+})();
+</script>
+</body>
+</html>

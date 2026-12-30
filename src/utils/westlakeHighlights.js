@@ -54,26 +54,42 @@ export const CLASS_GROUPS = [
 
 // A comparison key, so older picks still match the broader names used now:
 // "Track & Field" and "Track and field", "AP Biology" and "Biology".
-const ALIASES = { 'swim and dive': 'swimming and diving', 'theatre arts': 'theatre', 'student government': 'student council' };
+const ALIASES = { track: 'track and field', 'swim and dive': 'swimming and diving', 'theatre arts': 'theatre', 'student government': 'student council' };
 export function tagKey(value) {
-  const k = String(value || '').toLowerCase().replace(/&/g, 'and').replace(/^(ap|honors|ib|pre-ap)\s+/, '')
+  const k = String(value || '').toLowerCase().replace(/&/g, 'and').replace(/theater/g, 'theatre').replace(/^(ap|honors|ib|pre-ap)\s+/, '')
     .replace(/\s+/g, ' ').trim();
   return ALIASES[k] || k;
 }
 
+// What the app may point out about a person, or suggest a group from. People type
+// their own entries, and a team, class, employer or job can say something about
+// their faith, sexuality, background or health. No list of private words is ever
+// complete, so activities and classes are only mentioned if they're ones we
+// offer. Anything else stays on the profile, where the person put it.
+const PRIVATE = /faith|gender|sexualit|cultur|religio|christ\b|christian|catholic|baptist|methodist|lutheran|presbyterian|episcopal|evangel|church|minist(ry|ries|er)|gospel|bible|biblical|theolog|divinity|seminar(y|ies)|rabbi|synagogue|temple|mosque|islam|muslim|jewish|yeshiva|hindu|sikh|buddh|diocese|parish|pastor|priest|chaplain|missionar|deacon|imam\b|worship|lgbt|queer|\bgay\b|lesbian|\btrans|\bpride\b|\bgsa\b|\bfca\b|rehab|recovery|\bsober|disab|chinese|korean|sign language/i;
+export const isPrivate = (value) => PRIVATE.test(String(value || ''));
+
+// Plenty of ordinary colleges have a church in their history or their name (SMU,
+// TCU), and plenty of towns do too, so for those only a school that trains
+// clergy counts.
+export const isPrivateSchool = (value) => /seminar(y|ies)|theolog|divinity|yeshiva|rabbinical|bible (college|institute)/i.test(String(value || ''));
+
+const OFFERED = new Set(ACTIVITY_GROUPS.flatMap((g) => g.items).filter((x) => !isPrivate(x)).map(tagKey));
+export const canMentionActivity = (value) => OFFERED.has(tagKey(value));
+
+// Course names vary ("AP Calculus BC"), so a class counts if it names a subject.
+const SUBJECT = new RegExp(`\\b(${[...CLASS_GROUPS.flatMap((g) => g.items), 'calculus', 'precalculus', 'algebra', 'geometry', 'literature'].join('|')})\\b`, 'i');
+export const canMentionClass = (value) => SUBJECT.test(String(value || '')) && !isPrivate(value);
+
+// What people type when there's no answer.
+export const isBlank = (value) => /^\W*$|^(n\/?a|none|null|nil|undefined|unknown|other|tbd|remote|various|anywhere|retired|unemployed|not (listed|working|applicable)|self|self[- ]employed|freelance\w*)$/i.test(String(value ?? '').trim());
+
+// Answers that are real but say nothing two people could share: "You both went
+// to Undecided", "You both work at Student".
+export const isVague = (value) => isBlank(value) || /^(undecided|undeclared|gap year|did not (attend|go).*|didn.?t (attend|go).*|none yet|not yet|no college|college|university|high school|westlake( high school| hs)?|m\.?b\.?a\.?|ph\.?d\.?|j\.?d\.?|m\.?d\.?|students?|home ?makers?|stay[- ]at[- ]home.*|(at |working from )?home|between jobs|job (seeker|seeking|hunting).*|looking.*|stealth.*|start-?up|private( practice)?|confidential|military|consulting|travel+ing|nomad.*|usa?|u\.s\.a?\.?|united states.*|america|earth|abroad)$/i.test(String(value ?? '').trim());
+
 // Profiles store these as arrays, but older rows can hold a comma-separated string.
 export function toList(value) {
-  if (Array.isArray(value)) return value.map(v => String(v).trim()).filter(Boolean);
-  return String(value || '').split(',').map(v => v.trim()).filter(Boolean);
-}
-
-// One short line for an alum's card: "Theatre and Robotics. Loved AP Biology."
-export function westlakeLine({ activities, classes } = {}) {
-  const acts = toList(activities).slice(0, 3);
-  const loved = toList(classes).slice(0, 2);
-  const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '');
-  return [
-    acts.length ? `${and(acts)}.` : '',
-    loved.length ? `Loved ${and(loved)}.` : '',
-  ].filter(Boolean).join(' ');
+  if (Array.isArray(value)) return value.filter(v => ['string', 'number'].includes(typeof v)).map(v => String(v).trim()).filter(Boolean);
+  return (typeof value === 'string' ? value : '').split(',').map(v => v.trim()).filter(Boolean);
 }

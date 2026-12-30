@@ -1,4 +1,4 @@
-// Example questions and answers for the offline demo, so "Browse answers" has
+// Development only: example questions and answers, so "Browse answers" has
 // something to read before anyone has asked. They are built only from demo
 // alumni (user ids starting with "demo-"), are never saved, and are marked
 // `sample` so the page labels them as examples. Real profiles never get

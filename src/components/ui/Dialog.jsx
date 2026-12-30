@@ -16,7 +16,8 @@ import { overlay, dialog as dialogVariants, drawer as drawerVariants, fadeOnly }
  * the card that was pressed and shrinks back into it on close (lib/grow.js).
  * Opened from anywhere else, it rises like the others.
  *
- * Also handles what every dialog should: Escape closes the topmost one, focus
+ * Also handles what every dialog should: Escape closes the topmost one, Tab
+ * stays inside it, focus
  * moves into the panel on open and returns to whatever opened it on close.
  *
  * <Dialog open={!!x} onClose={close} labelledBy="title-id" className="…panel classes…">…</Dialog>
@@ -91,6 +92,18 @@ function DialogFrame({
       if (e.key === 'Escape' && stack[stack.length - 1] === id) {
         e.stopPropagation();
         onCloseRef.current?.();
+      }
+      // Tab goes round inside the window instead of onto the page behind it.
+      if (e.key === 'Tab' && stack[stack.length - 1] === id && panel.current) {
+        const stops = [...panel.current.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+          .filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length);
+        const at = document.activeElement;
+        const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+        if (!stops.length) e.preventDefault();
+        else if (at === edge || !panel.current.contains(at) || (e.shiftKey && at === panel.current)) {
+          e.preventDefault();
+          (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey);

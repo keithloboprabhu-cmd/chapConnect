@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, ChapConnect</title>
+<link rel="stylesheet" href="kit/kit.css">
+<style>
+/* ONE GOOD QUESTION. The question is the biggest thing, the name you answer it with is the next biggest, and the message is yours.
+   Every line above the red button has a line height in px, so these sums hold as long as the line counts do.
+
+   1440 x 900, button must end above 860          390 x 844, button must end above 768 (the bar starts there)
+   header                        150              header                         94
+   art 260 + stripe 12           272  -> 422      art                            96  -> 190
+   RIGHT COLUMN                                   top padding                    16
+   top padding                    24              H1, 3 lines at 31              93
+   name: label 22, blank 52       74              help, 6 + 2 lines at 20        46
+   gap                            20              gap                            14
+   memory: label 22, help 20,                     name: label 20, blank 48       68
+     2 rows at 26 + 10           104              gap                            14
+   gap                            20              memory: label 20, help 2 x 18,
+   question: label 22, blank 48   70                2 rows at 24 + 10           114
+   gap                            20              gap                            14
+   button                         48              question: label 20, 2 x 24+14  82
+   total                         380  -> 802      gap 16, button 48              64
+                                                  total                         525  -> 715
+   With the error line (24)           826                                            739
+   The student page has no form. 1440: 422 + 24 + 12 + 3 lines at 28 + 20 + 48 = 610.
+     390: 190 + 16 + H1 93 + 18 + 8 + 5 lines at 24 + 16 + 48 = 509.
+   Typing more than two rows, or a longer question, pushes the button down by a row at a time.
+   Left column at 1440: 24 + H1 3 x 50 + help 8 + 2 x 24 + gap 16 + heading 40 = 286 -> 708.
+     Sheet, 28 + 2 + 28 a line: 1 line 58 -> 766, links 44 -> 810. 4 lines (the longest sample) 142 -> 850, links -> 894.
+   Line counts are estimates from letter widths. A 4th H1 line there adds 50 and a 5th line of message 28, which puts the links
+   below the screen. It moves only the left column, never the button. */
+:root { --m-bg:#FFFFFF; --m-bar:#DEDEDE; --m-ink:#222222; --m-line:#767676; }
+.dark { --m-bg:#1E1E1E; --m-bar:#3A3A3A; --m-ink:#F2F2F2; --m-line:#9A9A9A; }
+[hidden] { display:none !important; }
+body { background:var(--paper); }
+@media (max-width:639px) { html { scroll-padding-bottom:88px; } } /* nothing that takes focus hides behind the bottom bar */
+
+.band { height:max(96px,24.6vw); overflow:hidden; background:var(--sky); }
+.band svg { display:block; width:100%; height:100%; }
+.dark .band { background:#0B1530; } .dark .band svg { filter:brightness(.6) saturate(.85); }
+.band text { font-family:var(--body); font-weight:700; fill:#F4EEE1; text-anchor:middle; }
+.band + .stripe { display:none; }
+
+.page { max-width:640px; margin:0 auto; padding:16px 16px 28px; }
+.ask { position:relative; }
+h1 { font-size:27px; line-height:31px; overflow-wrap:break-word; }
+h1:focus, h2:focus { outline:none; }
+.ghost { position:absolute; inset:0 0 auto; }
+.help { margin-top:6px; font-size:15px; line-height:20px; color:var(--muted); }
+
+/* Blanks, not boxes: a label, then a line to write on. */
+.form { margin-top:14px; } .field ~ .field { margin-top:14px; }
+.field label { display:block; font-size:14.5px; line-height:20px; font-weight:650; }
+.tip { font-size:13.5px; line-height:18px; color:var(--muted); }
+.blank { display:block; width:100%; min-height:48px; margin:0; padding:4px 0; border:0; border-bottom:2px solid var(--rule-strong); border-radius:0; background:transparent; color:var(--ink); font-size:17px; line-height:24px; resize:none; overflow:hidden; }
+.blank:hover, .blank:focus { border-bottom-color:var(--ink); }
+#name { height:48px; font:700 24px/36px var(--head); }
+#memory { min-height:58px; }
+#question { padding:8px 0 4px; }
+.bad .blank { border-bottom-color:var(--action-text); }
+.err { font-size:14px; line-height:20px; padding-top:4px; font-weight:650; color:var(--action-text); } .err:empty { display:none; }
+.linkbtn { font-size:15px; text-align:left; }
+.go { display:flex; flex-direction:column; gap:10px; margin-top:16px; }
+.print { margin-top:12px; font-size:13.5px; line-height:20px; color:var(--muted); }
+.status { font-size:14.5px; line-height:20px; font-weight:650; } .status:not(:empty) { margin-top:12px; }
+
+.mine-wrap { margin-top:14px; }
+.owner { display:flex; align-items:center; gap:10px; min-height:32px; margin-bottom:8px; } .owner h2 { font-size:18px; line-height:24px; }
+.sheet { background:var(--surface); border:1px solid var(--rule); border-radius:6px; padding:15px 16px; }
+.sheet p, .sheet textarea { font-size:18px; line-height:28px; }
+/* Their own words stand out from the ones we supplied. */
+.sheet p { color:var(--faint); white-space:pre-wrap; overflow-wrap:anywhere; } .sheet b { color:var(--ink); font-weight:600; }
+.sheet:has(textarea:not([hidden])) { border-color:var(--rule-strong); }
+.sheet textarea { display:block; width:100%; min-height:112px; margin:0; padding:0; border:0; background:transparent; color:var(--ink); resize:none; overflow:hidden; }
+.sheet textarea:focus-visible { outline-offset:12px; border-radius:1px; }
+.tools { display:flex; flex-direction:column; align-items:flex-start; }
+.tick { display:flex; align-items:center; gap:10px; min-height:44px; font-size:15px; cursor:pointer; } .tick input { width:22px; height:22px; margin:0; accent-color:var(--red); }
+
+.after { margin-top:18px; } .after h2 { font-size:23px; line-height:29px; overflow-wrap:anywhere; } .after > p:first-of-type { margin-top:8px; line-height:24px; }
+
+@media (min-width:640px) { .go { flex-direction:row; } }
+@media (min-width:1000px) {
+  .band { height:max(260px,18vw); } .band + .stripe { display:block; }
+  .page { max-width:1320px; padding:24px 40px 40px; display:grid; grid-template-columns:minmax(0,520fr) minmax(0,600fr); grid-template-rows:auto 1fr; column-gap:clamp(40px,8.33vw,120px); }
+  .ask { grid-area:1/1; } .form, .after { grid-area:1/2/3/3; margin-top:0; } .mine-wrap { grid-area:2/1; margin-top:16px; }
+  h1 { font-size:36px; line-height:42px; } .help { margin-top:8px; font-size:17px; line-height:24px; }
+  .field ~ .field { margin-top:20px; } .field label { font-size:15.5px; line-height:22px; } .tip { font-size:14.5px; line-height:20px; }
+  .blank { line-height:26px; } #name { height:52px; font-size:29px; line-height:42px; } #memory { min-height:62px; } #question { padding:14px 0 6px; }
+  .go { margin-top:20px; }
+  .tools { flex-direction:row; flex-wrap:wrap; column-gap:28px; } .sheet { padding:14px 20px; }
+  .after h2 { font-size:30px; line-height:37px; } .after > p:first-of-type { margin-top:12px; font-size:18px; line-height:28px; }
+}
+@media (min-width:1280px) { h1 { font-size:44px; line-height:50px; } }
+
+/* The pretend messages app. Plain on purpose. */
+dialog { border:0; padding:0; background:var(--m-bg); color:var(--m-ink); font-family:system-ui,sans-serif; }
+dialog[open] { display:flex; flex-direction:column; position:fixed; inset:0; width:100%; height:100dvh; max-width:none; max-height:none; margin:0; }
+dialog::backdrop { background:rgba(7,14,34,.6); }
+dialog :focus-visible { outline-color:var(--m-ink); }
+.m-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:56px; padding:4px 8px 4px 16px; background:var(--m-bar); } .m-bar h2 { font:600 15px/20px system-ui,sans-serif; letter-spacing:0; }
+.m-btn { min-height:44px; padding:0 14px; border:1.5px solid var(--m-ink); border-radius:4px; background:transparent; color:var(--m-ink); font-weight:600; font-size:16px; } .m-btn.full { background:var(--m-ink); color:var(--m-bg); align-self:flex-end; min-width:104px; }
+.m-line { min-height:48px; padding:11px 16px; border-bottom:1px solid var(--m-line); }
+.m-body { flex:1; display:flex; flex-direction:column; gap:12px; padding:16px; min-height:0; }
+.m-body textarea { flex:1; min-height:120px; width:100%; padding:12px; border:1px solid var(--m-line); border-radius:4px; background:transparent; color:inherit; font-size:17px; line-height:25px; resize:none; }
+@media (min-width:640px) { dialog[open] { width:420px; height:min(520px,100dvh - 48px); margin:auto; border-radius:6px; } }
+
+/* The page the button in David's email opens. No app around it: he may not have an account open. */
+.solo { max-width:640px; margin:0 auto; padding:28px 16px 40px; } .solo .sheet { margin-top:18px; } .solo .sheet p { color:var(--ink); }
+
+/* Only the From and Subject lines above David's email. The email itself carries its own inline styles. */
+.mail { background:#fff; }
+.envelope { max-width:600px; margin:0 auto; padding:20px 16px 14px; border-bottom:1px solid #C4C4C4; color:#1A1A1A; font:15px/23px -apple-system,'Segoe UI',Roboto,Arial,sans-serif; }
+.envelope h1 { font:700 20px/27px -apple-system,'Segoe UI',Roboto,Arial,sans-serif; letter-spacing:0; }
+
+/* An iPhone with Safari's bars showing (about 664 tall): the button must end above 588. */
+@media (max-width:639px) and (max-height:760px) {
+  .band { display:none; } .page { padding-top:12px; } h1 { font-size:24px; line-height:28px; }
+  .form, .field ~ .field { margin-top:10px; } .go { margin-top:10px; }
+}
+</style>
+</head>
+<body>
+<script src="kit/bird.js"></script><script src="kit/kit.js"></script><script src="kit/people.js"></script><script src="kit/art.js"></script>
+<script>if (!['email', 'opentext'].includes(new URLSearchParams(location.search).get('view'))) Kit.shell('Home');</script>
+
+<main id="home" hidden>
+  <div class="band" id="band" aria-hidden="true"></div><div class="stripe" aria-hidden="true"></div>
+  <div class="page">
+    <div class="ask" id="ask"><h1 id="h1"></h1><p class="help" id="help"></p></div>
+
+    <div class="form" id="form">
+      <div class="field" id="nameField"><label for="name">Their first name</label>
+        <input class="blank" id="name" type="text" maxlength="60" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" aria-describedby="nameErr"><p class="err" id="nameErr"></p></div>
+      <div class="field" id="memoryField"><label for="memory">Something you remember</label><p class="tip" id="memoryTip">Say it to them, like: You drove me home all that fall.</p>
+        <textarea class="blank" id="memory" rows="2" aria-describedby="memoryTip"></textarea></div>
+      <div class="field" id="questionField"><label for="question">Your question</label>
+        <textarea class="blank" id="question" rows="1" enterkeyhint="done"></textarea></div>
+      <div class="go"><button type="button" class="btn" id="open"></button><button type="button" class="btn quiet" id="copy">Copy it</button></div>
+      <p class="status" id="copied" role="status"></p>
+      <p class="print" id="print"></p>
+      <div class="tools"><button type="button" class="linkbtn" id="nobody">Nobody comes to mind</button><button type="button" class="linkbtn" id="back" hidden></button></div>
+    </div>
+
+    <div class="after" id="after" hidden>
+      <h2 id="afterH" tabindex="-1"></h2><p id="afterP"></p>
+      <div class="go"><button type="button" class="btn" id="another">Write to someone else</button><button type="button" class="btn quiet" id="reopen">Open it again</button></div>
+      <p class="status" id="copied2" role="status"></p>
+      <div class="tools"><button type="button" class="linkbtn" id="change">Change the words</button><button type="button" class="linkbtn" id="copyInstead">Nothing opened? Copy it instead.</button></div>
+    </div>
+
+    <div class="after" id="fine" hidden>
+      <h2 id="fineH" tabindex="-1">That’s fine.</h2><p>You can post a question for the alumni here instead.</p>
+      <div class="go"><button type="button" class="btn">Ask a question</button><button type="button" class="btn quiet">Find other Chaps</button></div>
+      <button type="button" class="linkbtn" id="restart">Start again</button>
+    </div>
+
+    <!-- A student never writes to an adult privately, so this is all a student sees. -->
+    <div class="after" id="student" hidden>
+      <p>You can ask the alumni a question. They won’t see your name, only “a Westlake student”. Your question and any answers go on the Ask page, where every member can read them.</p>
+      <div class="go"><button type="button" class="btn">Ask a question</button></div>
+    </div>
+
+    <div class="mine-wrap" id="mine">
+      <div class="owner"><span id="face"></span><h2 id="mineH"></h2></div>
+      <div class="sheet"><p id="preview"></p><textarea id="whole" aria-labelledby="mineH" aria-describedby="wholeErr" hidden></textarea></div>
+      <p class="err" id="wholeErr"></p>
+      <div class="tools" id="tools"><button type="button" class="linkbtn" id="edit"></button><label class="tick" id="tick"><input type="checkbox" id="link">Add a link so they can join</label></div>
+    </div>
+  </div>
+  <p class="sr" id="live" aria-live="polite"></p>
+</main>
+
+<main id="mail" hidden>
+  <div class="envelope">From: ChapConnect<h1>Who do you remember from Westlake football?</h1></div>
+  <!-- THE EMAIL STARTS HERE. Tables, inline styles and real links only, so it can be lifted out and sent as it is.
+       Both links would be one-time addresses. In the prototype the script below points them back into this file. -->
+  <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" bgcolor="#FFFFFF" style="width:100%; background-color:#FFFFFF;">
+    <tr><td align="center" bgcolor="#FFFFFF" style="padding:0; background-color:#FFFFFF;">
+      <!--[if mso]><table role="presentation" width="600" align="center" border="0" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+      <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" align="center" style="width:100%; max-width:600px; margin:0 auto; text-align:left;">
+        <tr><td bgcolor="#FFFFFF" style="padding:20px 16px 40px; background-color:#FFFFFF;">
+        <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="width:100%;">
+          <tr><td bgcolor="#FFFFFF" style="padding:0 0 16px; background-color:#FFFFFF; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:16px; line-height:25px; color:#1A1A1A;">David,</td></tr>
+          <tr><td bgcolor="#FFFFFF" style="padding:0 0 16px; background-color:#FFFFFF; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:16px; line-height:25px; color:#1A1A1A;">You put football on your ChapConnect profile. Which older player do you remember? Think class of 1986, 1987 or 1988.</td></tr>
+          <tr><td bgcolor="#FFFFFF" style="padding:0 0 12px; background-color:#FFFFFF; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:16px; line-height:25px; color:#1A1A1A;">If someone came to mind, here’s a text to start with:</td></tr>
+          <tr><td id="mailText" bgcolor="#FFFFFF" style="padding:14px 16px; background-color:#FFFFFF; border:1px solid #767676; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:16px; line-height:25px; color:#1A1A1A;">Hey, it's David Hutchins. I was thinking about Westlake football and you came to mind. I'm in Lubbock now. Where did you end up?</td></tr>
+          <tr><td bgcolor="#FFFFFF" style="padding:16px 0; background-color:#FFFFFF; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:16px; line-height:25px; color:#1A1A1A;"><table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td bgcolor="#C8102E" style="background-color:#C8102E; border-radius:6px;"><a id="mailOpen" href="https://chapconnect.example/text/4k7m2x" style="display:inline-block; padding:14px 22px; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:16px; line-height:20px; font-weight:700; color:#FFFFFF; text-decoration:none;">Open this as a text</a></td></tr></table></td></tr>
+          <tr><td bgcolor="#FFFFFF" style="padding:0 0 28px; background-color:#FFFFFF; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:16px; line-height:25px; color:#1A1A1A;">Or text them yourself. You don’t need to log in to anything.</td></tr>
+          <tr><td bgcolor="#FFFFFF" style="padding:8px 0 0; background-color:#FFFFFF; border-top:1px solid #C4C4C4; font-family:-apple-system, 'Segoe UI', Roboto, Arial, sans-serif; font-size:14px; line-height:22px; color:#4A4A4A;">We send this once. <a id="mailStop" href="https://chapconnect.example/stop/4k7m2x" style="display:inline-block; padding:11px 0; color:#4A4A4A; text-decoration:underline;">Stop all email from ChapConnect.</a></td></tr>
+        </table>
+        </td></tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td></tr>
+  </table>
+  <!-- THE EMAIL ENDS HERE. Below is the plain-text half that goes with it. -->
+  <script type="text/plain">
+David,
+
+You put football on your ChapConnect profile. Which older player do you remember? Think class of 1986, 1987 or 1988.
+
+If someone came to mind, here's a text to start with:
+
+--------------------
+
+Hey, it's David Hutchins. I was thinking about Westlake football and you came to mind. I'm in Lubbock now. Where did you end up?
+
+--------------------
+
+Open this as a text:
+https://chapconnect.example/text/4k7m2x
+
+Or text them yourself. You don't need to log in to anything.
+
+
+We send this once. Stop all email from ChapConnect:
+https://chapconnect.example/stop/4k7m2x
+  </script>
+</main>
+
+<!-- Where the button in that email goes. A web page, because many mail apps strip sms: links. On a phone it opens the text straight away;
+     if nothing opens, or on a computer, this is what they see. Test it on real phones. -->
+<main id="solo" class="solo" hidden>
+  <h1 id="soloH"></h1>
+  <div class="sheet"><p id="soloText"></p></div>
+  <div class="go"><button type="button" class="btn" id="soloOpen">Open this as a text</button><button type="button" class="btn" id="soloEmail">Open in my email</button><button type="button" class="btn quiet" id="soloCopy">Copy it</button></div>
+  <p class="status" id="soloCopied" role="status"></p>
+  <p class="print">A text goes from your own number and an email from your own address, not from us. We don’t see it or save it.</p>
+</main>
+
+<dialog id="mock" aria-labelledby="mockH">
+  <div class="m-bar"><h2 id="mockH"></h2><button type="button" class="m-btn" id="mockClose">Close</button></div>
+  <div class="m-line">To:</div><div class="m-line" id="mockSubject"></div>
+  <div class="m-body"><textarea id="mockText" readonly aria-label="Message"></textarea><button type="button" class="m-btn full" id="mockSend">Send</button></div>
+</dialog>
+
+<script>
+/*pure*/
+// Everything that decides the words. Straight quotes on purpose: this text goes into sms: and mailto:.
+const LINK = "I'm on ChapConnect, the Westlake alumni site: chapconnect.example";
+// [in the heading, in the opening]. The real app also skips faith, cultural, gender and sexuality groups (PRIVATE in askStarters.js).
+const WORDS = { Newspaper: ['the newspaper', 'the Westlake newspaper'], Robotics: ['robotics', 'robotics'], 'Marching band': ['marching band', 'marching band'] };
+// Same idea as soft() in askStarters.js: DECA, Model UN and Key Club keep their capitals.
+const KEEP_CAPS = /^(key club|model un|national honor society|science olympiad|french|spanish|german|latin|chinese|english)$/i;
+const soft = s => KEEP_CAPS.test(s) || /^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
+const wording = act => !act ? ['Westlake', 'Westlake'] : WORDS[act] || [soft(act), 'Westlake ' + soft(act)];
+const latestClass = d => d.getMonth() >= 5 ? d.getFullYear() : d.getFullYear() - 1; // a class counts from June of its year
+const olderClasses = (year, latest) => [year - 3, year - 2, year - 1].filter(y => y <= latest);
+const or = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1];
+const heading = act => `Which older Chap do you remember from ${wording(act)[0]}?`;
+const helpLine = (years, texting) => `Think class of ${or(years)}. Write to one of them from your own ${texting ? 'phone' : 'email'}.`;
+const cityOf = me => (me.city || '').split(',')[0];
+const asksForChaps = (me, latest) => latest - me.year < 10 && !!cityOf(me) && cityOf(me) !== 'Austin';
+function starter(me, latest) {
+  const city = cityOf(me);
+  if (asksForChaps(me, latest)) return `I'm in ${city} now. Do you know any Chaps here?`;
+  return (city ? `I'm in ${city} now. ` : '') + 'Where did you end up?';
+}
+const flat = t => t.replace(/\s+/g, ' ').trim();
+function tidy(memory) { const [first, ...rest] = flat(memory); return !first ? '' : first.toUpperCase() + rest.join('') + (/[.!?…]["'”’)]*$/.test(flat(memory)) ? '' : '.'); }
+// The message as pieces: [words, whether they wrote them]. Joined up, the pieces are exactly what is sent to the phone.
+function pieces(me, act, f, latest) {
+  const name = flat(f.name), said = tidy(f.memory), ask = flat(f.question), mem = said && [said, true], q = ask && [ask, ask !== starter(me, latest)];
+  const rest = (asksForChaps(me, latest) ? [q, mem] : [mem, q]).filter(Boolean);
+  return [['Hi ', false], [name || '...', !!name], [`, it's ${me.name.split(' ')[0]} from ${wording(act)[1]}.`, false], ...rest.flatMap(p => [[' ', false], p]), ...(f.link ? [['\n' + LINK, false]] : [])];
+}
+const join = list => list.map(p => p[0]).join('');
+// The first three pieces are the opening: "Hi Rob, it's Sam from Westlake tennis."
+const opening = (me, act, f, latest) => join(pieces(me, act, f, latest).slice(0, 3));
+// Swap the name in the greeting of a hand-edited message, whatever greeting they chose. Anything else is theirs and stays.
+function rename(t, from, to) { const i = t.indexOf(from + ','); return i < 0 || /[,.!?\n]/.test(t.slice(0, i)) ? t : t.slice(0, i) + to + t.slice(i + from.length); }
+const subject = act => act ? 'Westlake ' + wording(act)[0].replace(/^the /, '') : 'Westlake';
+const address = (by, subj, body) => by === 'text' ? `sms:?&body=${encodeURIComponent(body)}` : `mailto:?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
+const SAMPLES = {
+  twelfth: ['Rob', 'You taught me to calm down after a double fault and I still use it'], chicago: ['Alex', 'You showed me how to cut a story in half, and now I do it for a living'],
+  alum1989: ['Mike', 'You flattened me the first week of practice'],
+};
+/*end*/
+
+const $ = id => document.getElementById(id), params = new URLSearchParams(location.search), on = k => params.get(k) === '1';
+const phone = matchMedia('(max-width:639px)'), wide = matchMedia('(min-width:1000px)');
+const fade = (el, ms) => { if (!Kit.calm) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'linear' }); };
+
+// The way out to the phone. In the prototype it is a mock; with real=1 it opens the real thing.
+let whenClosed = () => {};
+function openIn(by, subj, body, done) {
+  if (on('real')) { location.href = address(by, subj, body); done(); return; }
+  whenClosed = done;
+  $('mockH').textContent = by === 'text' ? 'Preview: your phone’s messages app' : 'Preview: your email app';
+  $('mockSubject').hidden = by === 'text'; $('mockSubject').textContent = 'Subject: ' + subj; $('mockText').value = body;
+  $('mock').showModal();
+}
+$('mockClose').onclick = $('mockSend').onclick = () => $('mock').close();
+$('mock').addEventListener('close', () => whenClosed()); // Send, Close and Escape all land here
+
+async function copyText(words, status, select) {
+  try { await navigator.clipboard.writeText(words); $(status).textContent = 'Copied. Paste it anywhere.'; }
+  catch { $(status).textContent = 'That didn’t copy. Select the text and copy it yourself.'; select(); }
+}
+const selectAll = el => { getSelection().selectAllChildren(el); el.scrollIntoView({ block: 'nearest' }); };
+// Holding a key down never presses the next button that gets focus.
+document.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && e.target.id !== 'whole') e.preventDefault(); });
+
+function mail() {
+  document.documentElement.classList.remove('dark'); document.body.classList.add('mail'); document.title = 'Email from ChapConnect';
+  const next = new URLSearchParams(params); next.set('view', 'opentext');
+  $('mailOpen').href = '?' + next; $('mailStop').href = '#stop'; $('mail').hidden = false;
+}
+
+function openText() {
+  const words = $('mailText').textContent, go = (by, button) => { $('soloCopied').textContent = ''; openIn(by, 'Westlake football', words, () => button.focus()); };
+  const fit = () => {
+    $('soloH').textContent = phone.matches ? 'Here’s your text.' : 'Here’s your message.';
+    $('soloOpen').hidden = !phone.matches; $('soloEmail').classList.toggle('quiet', phone.matches);
+  };
+  document.title = 'Your message, ChapConnect'; $('soloText').textContent = words; $('solo').hidden = false; fit(); phone.addEventListener('change', fit);
+  $('soloOpen').onclick = () => go('text', $('soloOpen')); $('soloEmail').onclick = () => go('email', $('soloEmail'));
+  $('soloCopy').onclick = () => { $('soloCopied').textContent = ''; copyText(words, 'soloCopied', () => selectAll($('soloText'))); };
+  if (phone.matches) go('text', $('soloOpen'));
+}
+
+// The poster, cropped for the screen. `between` is whatever stands on the bluffs.
+function art(between = '') {
+  $('band').innerHTML = HERO.svg({ viewBox: '0 330 1440 260', between });
+  const svg = $('band').querySelector('svg'), crop = () => svg.setAttribute('viewBox', wide.matches ? '0 330 1440 260' : '330 380 760 190');
+  crop(); wide.addEventListener('change', crop); return svg;
+}
+
+// A student gets the public question and nothing else: no form, no message, no name.
+function studentHome() {
+  $('home').hidden = false; $('student').hidden = false; for (const id of ['help', 'form', 'mine']) $(id).hidden = true;
+  $('h1').textContent = 'What would you ask someone who went to Westlake before you?'; art();
+}
+
+function home() {
+  const who = PEOPLE.viewers[Kit.as] ? Kit.as : 'chicago', me = PEOPLE.viewers[who], latest = latestClass(new Date()), years = olderClasses(me.year, latest);
+  if (me.student) return studentHome();
+  if (!years.length) return; // nobody older has graduated yet, so there is no one to ask about
+  $('home').hidden = false;
+  const steps = [...(on('noacts') ? [] : me.did), null], KEY = 'older-chap-next-' + who; // null is plain "Westlake", always last
+  const first = () => ({ name: '', memory: '', question: starter(me, latest), link: false });
+  let f = first(), step = 0, view = 'form', by = 'text', whole = null;
+  // The next visit starts on the next activity. Only that number is kept, on this device.
+  try { if (!on('sample')) step = (+localStorage.getItem(KEY) || 0) % steps.length; } catch { /* private mode: start at the first */ }
+  if (on('sample')) [f.name, f.memory] = SAMPLES[who];
+
+  // Art. The finished drawing is the resting state; the wipe only plays over it.
+  const svg = art(`<g class="thread" fill="none" stroke-linecap="round"><path d="M422 470Q711 372 970 470" stroke="#F4EEE1" stroke-width="10"/><path d="M422 470Q711 372 970 470" stroke="#C8102E" stroke-width="6"/><circle cx="711" cy="421" r="9" fill="#C8102E" stroke="#F4EEE1" stroke-width="3"/></g>`
+    + `<circle class="disc" cx="392" cy="470" r="30" fill="#C8102E"/><text class="you" x="392" y="470" dy=".35em">You</text>`
+    + `<circle class="disc them" cx="1000" cy="470" r="30" stroke="#F4EEE1" stroke-width="3" vector-effect="non-scaling-stroke"/><text class="letter" x="1000" y="470" dy=".35em"></text>`);
+  const them = svg.querySelector('.them'), letter = svg.querySelector('.letter');
+  function discs() {
+    const w = wide.matches;
+    svg.querySelectorAll('.disc').forEach(d => d.setAttribute('r', w ? 30 : 40));
+    svg.querySelector('.you').setAttribute('font-size', w ? 20 : 28); letter.setAttribute('font-size', w ? 28 : 38);
+  }
+  function disc() {
+    const c = ([...flat(f.name)][0] || '').toUpperCase(); if (letter.textContent === c && them.hasAttribute('fill')) return;
+    them.setAttribute('fill', c ? '#34476E' : '#102047'); them.setAttribute('fill-opacity', c ? 1 : .6); them.setAttribute('stroke-dasharray', c ? 'none' : '6 5');
+    letter.textContent = c; if (c) fade(letter, 150);
+  }
+
+  const text = () => whole === null ? join(pieces(me, steps[step], f, latest)) : whole.trim();
+  const grow = t => { if (!t.offsetParent) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + t.offsetHeight - t.clientHeight + 'px'; };
+  const growAll = () => ['memory', 'question', 'whole'].forEach(id => grow($(id)));
+  function preview() {
+    if (whole !== null) return;
+    // Until there is a name, show only the opening and what they have written themselves.
+    const all = pieces(me, steps[step], f, latest), show = flat(f.name) ? all : pieces(me, steps[step], { ...f, question: flat(f.question) === starter(me, latest) ? '' : f.question }, latest);
+    $('preview').replaceChildren(...show.map(([t, own]) => { const e = document.createElement(own ? 'b' : 'span'); e.textContent = t; return e; }));
+  }
+  const quiet = () => { $('copied').textContent = $('copied2').textContent = ''; };
+  const FIELD = { nameErr: 'name', wholeErr: 'whole' };
+  const wrong = (id, msg) => { $(id).textContent = msg; $(FIELD[id]).setAttribute('aria-invalid', !!msg); if (id === 'nameErr') $('nameField').classList.toggle('bad', !!msg); };
+
+  function paint() {
+    const editing = whole !== null, form = view === 'form', texting = phone.matches;
+    $('h1').textContent = heading(steps[step]); $('help').textContent = helpLine(years, texting); $('help').hidden = !form;
+    $('form').hidden = !form; $('after').hidden = view !== 'after'; $('fine').hidden = view !== 'fine'; $('mine').hidden = view === 'fine'; $('tools').hidden = !form;
+    for (const id of ['name', 'memory', 'question']) if ($(id).value !== f[id]) $(id).value = f[id];
+    $('link').checked = f.link; $('back').hidden = !step; if (step) $('back').textContent = `Back to ${wording(steps[step - 1])[0]}`;
+    $('memoryField').hidden = $('questionField').hidden = editing;
+    $('preview').hidden = editing && form; $('whole').hidden = !(editing && form); $('edit').textContent = editing ? 'Drop my edits and go back' : 'Edit the whole text';
+    if (editing && $('whole').value !== whole) $('whole').value = whole;
+    if (editing && !form) { const b = document.createElement('b'); b.textContent = text(); $('preview').replaceChildren(b); }
+    $('open').textContent = texting ? 'Text it' : 'Open in my email'; $('mineH').textContent = texting ? 'Your text' : 'Your message';
+    $('print').textContent = `This goes from ${texting ? 'you' : 'your own email address'}, not from us. We don’t see it or save it.`;
+    $('afterH').textContent = by === 'text' ? `Your text to ${flat(f.name)} is ready in your messages.` : `Your email to ${flat(f.name)} is ready to send.`;
+    $('afterP').textContent = 'If you send it, any answer comes straight to you there. We can’t see it.';
+    preview(); disc(); growAll();
+  }
+  const clear = () => { f = first(); whole = null; wrong('nameErr', ''); wrong('wholeErr', ''); quiet(); };
+  // Focus without letting the browser pick the scroll position, then bring the top of it into view if it is off screen.
+  const land = el => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); };
+
+  function ready() { // is there enough to open or copy?
+    quiet();
+    if (!flat(f.name)) { wrong('nameErr', 'Add their first name first.'); $('name').focus(); return false; }
+    if (!text()) { wrong('wholeErr', 'Write something first.'); $('whole').focus(); return false; }
+    if (whole !== null && /^(\S+ )?\.\.\.,/.test(whole)) { wrong('wholeErr', 'Replace the dots with their name.'); $('whole').focus(); return false; }
+    return true;
+  }
+  function open() {
+    by = phone.matches ? 'text' : 'email';
+    openIn(by, subject(steps[step]), text(), () => {
+      view = 'after'; quiet(); paint(); fade($('after'), 200); land($('afterH'));
+      try { localStorage.setItem(KEY, (step + 1) % steps.length); } catch { /* fine, it starts at the first next time */ }
+    });
+  }
+  const copy = status => copyText(text(), status, () => { if ($('whole').hidden) selectAll($('preview')); else { $('whole').focus(); $('whole').select(); } });
+
+  $('name').oninput = () => {
+    const was = flat(f.name) || '...'; f.name = $('name').value; quiet(); wrong('wholeErr', ''); if (flat(f.name)) wrong('nameErr', '');
+    if (whole !== null) { whole = rename(whole, was, flat(f.name) || '...'); $('whole').value = whole; grow($('whole')); }
+    preview(); disc();
+  };
+  for (const id of ['memory', 'question']) $(id).oninput = () => { f[id] = $(id).value; quiet(); grow($(id)); preview(); };
+  $('whole').oninput = () => { whole = $('whole').value; quiet(); if (text()) wrong('wholeErr', ''); grow($('whole')); };
+  // Return moves along the sentence. It never opens the message before they have finished.
+  $('name').onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); $(whole !== null ? 'whole' : 'memory').focus(); };
+  $('question').onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); $('open').focus(); };
+  $('link').onchange = () => {
+    f.link = $('link').checked; quiet();
+    if (whole !== null) whole = f.link ? whole.trimEnd() + '\n' + LINK : whole.replace('\n' + LINK, '').replace(LINK, '');
+    paint();
+  };
+  $('edit').onclick = () => {
+    const start = whole === null; quiet(); wrong('wholeErr', '');
+    if (start && !flat(f.name)) { wrong('nameErr', 'Add their first name first.'); $('name').focus(); return; }
+    whole = start ? text() : null; paint(); if (start) $('whole').focus();
+  };
+  $('open').onclick = () => { if (ready()) open(); };
+  $('copy').onclick = () => { if (ready()) copy('copied'); };
+  $('reopen').onclick = open; $('copyInstead').onclick = () => { quiet(); copy('copied2'); };
+  $('another').onclick = () => { clear(); view = 'form'; paint(); $('name').focus(); };
+  $('change').onclick = () => { view = 'form'; quiet(); paint(); land($(whole !== null ? 'whole' : 'name')); };
+
+  // Another question keeps everything they typed. In an edited message only an untouched opening sentence follows along.
+  function go(n) {
+    const was = opening(me, steps[step], f, latest); step = n;
+    if (whole !== null && whole.startsWith(was)) whole = opening(me, steps[step], f, latest) + whole.slice(was.length);
+    wrong('nameErr', ''); wrong('wholeErr', ''); quiet(); paint();
+  }
+  function turn(n) {
+    const old = $('h1').cloneNode(true); go(n);
+    $('live').textContent = $('h1').textContent; // focus stays on the button, so say what changed
+    $('h1').scrollIntoView({ block: 'nearest' });
+    if (Kit.calm) return;
+    old.removeAttribute('id'); old.className = 'ghost'; old.setAttribute('aria-hidden', 'true'); $('ask').append(old);
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: 'forwards' }); fade($('h1'), 150); setTimeout(() => old.remove(), 150);
+  }
+  // The second half of a double press would skip a question. Not every phone reports it in detail, so the clock checks too.
+  let pressed = 0;
+  const twice = e => { const now = Date.now(); if (e.detail > 1 || now - pressed < 400) return true; pressed = now; return false; };
+  $('nobody').onclick = e => {
+    if (twice(e)) return;
+    if (step < steps.length - 1) return turn(step + 1);
+    view = 'fine'; go(step); fade($('fine'), 150); land($('fineH'));
+  };
+  $('back').onclick = e => { if (twice(e)) return; turn(step - 1); if (!step) $('nobody').focus({ preventScroll: true }); };
+  $('restart').onclick = () => { view = 'form'; go(0); $('name').focus(); };
+
+  $('face').innerHTML = Kit.face(me.name, 32); discs(); paint();
+  // Left to right, once. The dot is inside the wiped group, so it appears as the thread reaches it.
+  if (!Kit.calm) svg.querySelector('.thread').animate([{ clipPath: 'inset(-20px 100% -20px -20px)' }, { clipPath: 'inset(-20px -20px -20px -20px)' }], { duration: 600, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+  phone.addEventListener('change', paint); wide.addEventListener('change', discs); addEventListener('resize', growAll); document.fonts.ready.then(growAll);
+}
+
+({ email: mail, opentext: openText }[params.get('view')] || home)();
+</script>
+</body>
+</html>

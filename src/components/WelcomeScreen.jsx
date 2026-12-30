@@ -224,15 +224,6 @@ export default function WelcomeScreen({ session }) {
             By continuing, you agree to our <Link to="/terms" className="font-medium text-ink underline underline-offset-2">Terms</Link> and <Link to="/privacy" className="font-medium text-ink underline underline-offset-2">Privacy Policy</Link>. You must be {LEGAL.minimumAge} or older.
           </p>
 
-          {/* TEMPORARY: demo sign-in for previewing the app. Remove before launch. */}
-          <button
-            type="button"
-            onClick={() => import('../utils/demoSession').then((m) => m.startDemo())}
-            className="mt-4 w-full border border-dashed border-rule-strong py-3 text-sm font-semibold text-ink-muted hover:border-ink hover:text-ink cursor-pointer transition-colors"
-          >
-            Demo sign-in (temporary): skip onboarding
-          </button>
-
           <button
             type="button"
             onClick={() => navigate('/admin')}

@@ -1,0 +1,47 @@
+/* Find. Search, then people. Flat controls; the cards carry the page. */
+.find .btn, .find .btn:is(:hover, :active):not(:disabled) { box-shadow: none; translate: none; border-width: 1px; border-radius: 6px; }
+.find-dialog .input { border: 1px solid var(--rule-strong); border-radius: 6px; box-shadow: none; }
+.find { position: relative; isolation: isolate; }
+.find h1 { margin: 0; font-size: 2rem; line-height: 1.15; color: var(--ink); }
+.find-bar { display: flex; gap: 10px; margin-top: 14px; }
+.find-bar .input { border: 1px solid var(--rule-strong); border-radius: 8px; box-shadow: none; }
+.find-filter { display: inline-flex; flex: none; align-items: center; gap: 8px; height: 48px; padding: 0 16px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 0.9375rem; cursor: pointer; }
+.find-filter:hover { background: var(--sunken); }
+.find-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.find-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 40px; padding: 0 14px; border: 1px solid var(--rule-strong); border-radius: 8px; background: transparent; color: var(--ink); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.find-chip .tabular { font-weight: 400; }
+.find-chip:hover { background: var(--surface); }
+.find-chip.is-on { background: var(--ink); border-color: var(--ink); color: var(--canvas); }
+.find-clear { min-height: 40px; padding: 0 8px; font-size: 0.875rem; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.find-count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 8px; font-size: 0.875rem; color: var(--ink-muted); }
+.find-count p { margin: 0; }
+.find-count label { max-width: 100%; }
+.find-count select { max-width: 100%; min-height: 44px; border: 0; background: transparent; color: var(--ink); font-size: 0.875rem; font-weight: 600; cursor: pointer; text-align: right; }
+.find-count option { background: var(--surface); color: var(--ink); }
+.find :is(.find-filter, .find-chip, .find-clear, .find-name, .find-count select):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.find-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.find-card { display: flex; flex-direction: column; padding: 16px; }
+.find-name { text-align: left; cursor: pointer; overflow-wrap: anywhere; text-underline-offset: 4px; }
+/* The whole card opens the profile; its buttons sit above that. */
+.find-name::after { content: ''; position: absolute; inset: 0; border-radius: 8px; }
+.find-card:hover .find-name { text-decoration: underline; }
+.find-foot :is(button, a) { position: relative; z-index: 1; }
+.find-facts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 0.90625rem; line-height: 1.25rem; color: var(--ink-muted); }
+.find-facts li { display: flex; min-width: 0; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
+.find-facts li:has(> .lucide-briefcase) { flex-basis: 100%; }
+.find-facts svg { flex: none; width: 20px; height: 20px; }
+.find-share { margin: 12px 0 0; padding-left: 12px; border-left: 3px solid var(--color-westlake-red); font-size: 0.9375rem; line-height: 1.3125rem; font-weight: 600; color: var(--ink); }
+.find-own { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 10px 0 0; font-size: 0.90625rem; line-height: 1.3125rem; color: var(--ink-muted); overflow-wrap: anywhere; }
+.find-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: auto; padding-top: 14px; font-size: 0.875rem; }
+.find-foot p { display: flex; min-width: 0; align-items: center; gap: 6px; margin: 0; color: var(--ink-muted); }
+.find-foot .btn { min-height: 44px; }
+.find-year { margin: 24px 0 12px; font-size: 1.25rem; color: var(--ink); }
+.find-missed { margin: 12px 0 0; font-size: 0.9375rem; color: var(--ink); }
+.find-none { max-width: 34rem; padding: 32px 0; }
+.find-none h2 { margin: 0; font-family: var(--font-heading); font-size: 1.625rem; line-height: 1.2; color: var(--ink); }
+.find-none p { margin: 8px 0 18px; color: var(--ink-muted); }
+
+@media (min-width: 700px) { .find-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1080px) { .find-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; } .find-card { padding: 18px 20px; } }
+@media (max-width: 420px) { .find-filter { padding: 0 13px; } }

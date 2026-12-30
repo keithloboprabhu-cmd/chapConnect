@@ -3,7 +3,16 @@
 The Privacy Policy promises things the database has to enforce: other members
 can't read your email, only admins see the CRM, and so on. The code for that
 is in the repo. These steps switch it on. Do them in this order, on a staging
-Supabase project first. Nothing here has been run against a real database yet.
+Supabase project first.
+
+**What has been tested (December 29, 2026).** Every file was run on a throwaway
+local copy of Supabase's Postgres, with 118 checks acting as visitors, students,
+under-18s, members and admins, and the app was run against a local Supabase.
+**None of it has run on the real project.** The real `user_profiles`, `mentors`
+and `student_matches` tables aren't defined in this repo, so the test guessed
+their columns from the app. An independent review was started but not finished.
+Its suggested fixes are in `PROPOSED_FIXES.diff`, unchecked and not applied.
+**Settle those before running this SQL on the real project.**
 
 ## 1. Run the setup files, if you haven't
 
@@ -12,12 +21,17 @@ In the Supabase SQL editor: `alumni_platform.sql`, `board_setup.sql`,
 
 ## 2. Run `security_1_functions.sql`
 
-This only adds things, so the current site keeps working. Its one change to
-existing behavior: email addresses are blanked from new message and question
-rows. It adds:
+This only adds things, so the current site keeps working. It changes three
+things about new rows: email addresses are blanked from messages and questions,
+messages to or from a student, or from someone with no profile, are refused,
+and so are group posts by anyone but an adult alum (`check_group_post()`). It adds:
 
-- `directory_profiles()`: every profile without email, mailing address or
-  private details.
+- `directory_profiles()`: every alum's profile without email, mailing address
+  or private details. Students are left out: before this, any account could read
+  every student's name and city from the server, even though no page showed them.
+- `is_student_profile()`: the rule for who counts as a student here (current
+  students, classes that haven't graduated, and anyone who says they're under
+  18). The app has the same rule in `src/utils/studentPrivacy.js`.
 - `contact_for()`: someone's contact details, only after a reply or an agreed
   connection.
 - Question actions that check who's making them.
@@ -83,6 +97,16 @@ Your auth user id is under Authentication → Users.
 
 ## 7. Check it
 
+First, look for anything these files don't know about. A table listed here is
+open to anyone with the public key:
+
+```sql
+select tablename from pg_tables where schemaname = 'public' and not rowsecurity;
+select viewname from pg_views where schemaname = 'public';
+-- Should return nothing: a profile id that is someone's account id.
+select p.id from public.user_profiles p join auth.users u on u.id::text = p.id::text;
+```
+
 Each SQL file ends with checks to run. At minimum:
 
 - With just the anon key and no session, `select * from user_profiles` returns nothing.
@@ -92,6 +116,8 @@ Each SQL file ends with checks to run. At minimum:
   else's name as `asker_label`. It must come back as "Class of [year] student".
 - As a student: answer a question for students. Another member sees "Class of
   [year] student" and an id that isn't in the directory, and no connect button.
+- As an alum who picked 13-17, and as an account with no profile: insert a group
+  post, then a message. Both must fail.
 - As an alum: insert a private question with a student's id in `routed_to`. That
   student must not see it, and answering it must fail.
 - "Download my data" and "Delete my account" on the You tab work. After deleting, the account is gone from Authentication → Users.
@@ -111,5 +137,3 @@ Each SQL file ends with checks to run. At minimum:
     off "open to students reaching out".
 - **Fill in `src/legal/legalConfig.js`:** the operator's legal name and whether you're affiliated with Eanes ISD.
 - **Have a Texas-licensed attorney review** `/privacy` and `/terms`.
-- **Remove the temporary demo sign-in** (`src/utils/demoSession.js` and its
-  button on the welcome screen).

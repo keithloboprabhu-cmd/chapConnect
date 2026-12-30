@@ -1,4 +1,4 @@
-import { supabase, usingSupabase } from './supabaseClient';
+import { selectAll, supabase, usingSupabase } from './supabaseClient';
 
 import { rankByAffinity, explainMatch } from './affinityEngine';
 import { BLOCKS, VECTOR_SIZE } from './affinityTaxonomy';
@@ -153,9 +153,9 @@ export async function findBestMatch(userProfile) {
   console.log("matchingEngine: Fetching candidates from Supabase...");
   console.time("⏰ supabase_fetch_all_mentors");
   // Fetch all mentors from Supabase
-  const { data: mentors, error } = await supabase
-    .from('mentors')
-    .select('*');
+  // Named columns only: the database refuses the rest (security_2_lockdown.sql).
+  const { data: mentors, error } = await selectAll('mentors',
+    'id, name, grad_year, college, education, first_grad_education, second_grad_education, current_position, location, role, match_count');
   console.timeEnd("⏰ supabase_fetch_all_mentors");
 
   if (error) {

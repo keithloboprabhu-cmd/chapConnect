@@ -15,9 +15,9 @@ const DRAW = 0.7; // seconds for the thread to cross
  * fit, so it works at any width. It is revealed by unclipping rather than by
  * dashes, which don't measure right on a stretched path.
  */
-export default function CommonThread({ candidate, threads = [], onOpen, className = '' }) {
+export default function CommonThread({ candidate, threads = [], points: given, onOpen, className = '' }) {
   const reduce = useReducedMotion();
-  const points = commonPoints(threads);
+  const points = given || commonPoints(threads);
   const first = String(candidate.name || '').split(' ')[0] || 'this Chap';
   const at = points.map((label, i) => ({
     label,

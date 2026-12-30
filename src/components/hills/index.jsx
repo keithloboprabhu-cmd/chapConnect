@@ -1,3 +1,4 @@
+import { scopeIds } from '../../lib/scopeIds';
 import { useId, useMemo, useRef } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { ease } from '../../lib/motion';
@@ -17,15 +18,6 @@ import { DuskSky } from './motifs';
 // Where `between` goes in a poster's markup: in front of the sky, behind
 // everything else.
 const BETWEEN_MARK = '<!--photo-->';
-
-// Each copy of a poster gets its own ids. The intro splash draws the hero over
-// the Home page's copy, and with shared ids the Home copy's clip paths pointed
-// at the splash's; once the splash faded to visibility:hidden they clipped to
-// nothing and the cliffs went bare until it unmounted.
-const scopeIds = (markup, prefix) => markup
-  .replace(/(\s)id="/g, `$1id="${prefix}`)
-  .replace(/url\(#/g, `url(#${prefix}`)
-  .replace(/href="#/g, `href="#${prefix}`);
 
 // Inline artwork. `name` is a key in ART; `variant` picks a card landscape.
 // `breeze` ('load' or 'view') sends a gust through the bluebonnets; see

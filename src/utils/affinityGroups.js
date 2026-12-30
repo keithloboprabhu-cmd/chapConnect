@@ -13,7 +13,8 @@
 // (sf-software, nyc-finance, healthcare, law, consulting, austin, founders)
 // predate this catalog.
 
-import { tagKey } from './westlakeHighlights.js';
+import { schoolName } from './introductions.js';
+import { canMentionActivity, isBlank, isPrivate, isPrivateSchool, tagKey } from './westlakeHighlights.js';
 
 export const GROUP_TYPES = [
   { id: 'city', label: 'Cities and regions', many: 'cities and regions', tone: 'oak' },
@@ -54,7 +55,7 @@ const did = (...activities) => {
 
 // "Marfa, TX" is in Texas; "Reykjavik, Iceland" is abroad; a bare "Austin"
 // can't be placed.
-const STATES = {
+export const STATES = {
   AL: 'alabama', AK: 'alaska', AZ: 'arizona', AR: 'arkansas', CA: 'california', CO: 'colorado', CT: 'connecticut',
   DE: 'delaware', DC: 'district of columbia', FL: 'florida', GA: 'georgia', HI: 'hawaii', ID: 'idaho', IL: 'illinois',
   IN: 'indiana', IA: 'iowa', KS: 'kansas', KY: 'kentucky', LA: 'louisiana', ME: 'maine', MD: 'maryland',
@@ -267,4 +268,58 @@ export function buildGroups(candidates, { minMembers = 2 } = {}) {
 /** Members of a group: Chaps the rule finds plus anyone who joined it. */
 export function groupMembers(group, matches) {
   return matches.filter(m => m.candidate.groups?.includes(group.id) || group.rule(m.candidate));
+}
+
+/** Every group a member's own profile fits and hasn't joined, by kind, then biggest first. */
+export function groupsThatFit(groups, self, joined = []) {
+  const order = Object.fromEntries(GROUP_TYPES.map((t, i) => [t.id, i]));
+  return groups
+    .filter(g => !joined.includes(g.id) && g.rule(self))
+    .sort((a, b) => order[a.type] - order[b.type] || b.members.length - a.members.length);
+}
+
+// A group needs this many other people before it's listed or suggested:
+// joining a list of one is nothing to come back for.
+export const ENOUGH = 3;
+const PRIVATE_GROUPS = new Set(['wl-faith', 'wl-gsa', 'wl-culture', 'faith']);
+const lead = (name) => (/^[A-Z]{2}/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1));
+
+// Why a group fits, from the profile itself.
+function reasonFor(group, self) {
+  if (group.type === 'westlake') {
+    // The one of your activities this group is for.
+    const mine = (self.activities || []).find(x => canMentionActivity(x) && group.rule({ ...self, activities: [x] }));
+    return mine ? `You listed ${lead(mine)}` : '';
+  }
+  if (group.type === 'college') {
+    const mine = (self.schools || []).find(s => group.rule({ ...self, schools: [s] }));
+    return mine && !isPrivateSchool(mine) && !isBlank(mine) ? `You went to ${schoolName(mine)}` : '';
+  }
+  if (group.type === 'city') return self.location && !isBlank(self.location.split(',')[0]) ? `You live in ${self.location.split(',')[0]}` : '';
+  if (group.type === 'career') {
+    const job = self.primaryCareer;
+    return job && job !== 'Professional' && job !== self.company && !isBlank(job) && !isPrivate(job) ? `Your job is listed as ${lead(job)}` : '';
+  }
+  return self.gradYear ? `You graduated in ${self.gradYear}` : '';
+}
+
+/**
+ * A few groups to join right after signing up: one of each kind first (a
+ * Westlake team or club, your city, your college, your work), the most
+ * specific one that still has people in it. Groups that would point out
+ * someone's faith, sexuality or background are never suggested; they're on the
+ * Groups page for anyone who wants them. `groups` need their `members`.
+ */
+export function suggestGroups(groups, self, joined = [], limit = 3) {
+  const fits = groupsThatFit(groups, self, joined)
+    .filter(g => !PRIVATE_GROUPS.has(g.id) && !(g.type === 'college' ? isPrivateSchool : isPrivate)(g.name) && g.members.length >= ENOUGH)
+    .map(g => ({ group: g, why: reasonFor(g, self) }))
+    .filter(x => x.why)
+    .sort((a, b) => a.group.members.length - b.group.members.length);
+  const kinds = ['westlake', 'city', 'college', 'career', 'year'].map(t => fits.filter(x => x.group.type === t));
+  const out = [];
+  for (let i = 0; out.length < limit && kinds.some(k => k[i]); i++) {
+    for (const k of kinds) if (k[i] && out.length < limit) out.push(k[i]);
+  }
+  return out;
 }

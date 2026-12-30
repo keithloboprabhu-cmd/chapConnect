@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, the span is time</title>
+<link rel="stylesheet" href="kit/kit.css">
+<!--
+  THE SPAN IS TIME
+  The left bluff is the fall the older of you started at Westlake. The right bluff is the spring the younger one
+  left. Everything between them is real years, so the older class always stands on the left. A longer gap makes a
+  wider lake, and the view also pulls back, so 41 years is a low bridge over open water and 2 years is a hop.
+
+  FOLD ARITHMETIC, worst case (110-character why, 180-character message, job on two lines)
+
+  390 x 844: 844 - 94 header - 76 bottom bar = 674
+    scene  212   = 100svh - 632
+    panel  462   = 10 pad + 25 name + 40 job and city (2 + 2 x 19) + 69 why (6 + 3 x 21)
+                 + 26 label (8 + 18) + 106 box (3 + 103, four lines, grows on focus) + 39 note (5 + 2 x 17)
+                 + 56 buttons (8 + 48) + 22 count (4 + 18) + 63 their line (6 + 3 x 19) + 6 pad
+    212 + 462 = 674. The button ends at 94 + 212 + 371 = 677; the bar starts at 768. Job, why and note keep these
+    heights for everyone, so the buttons stay put between people. A two-line name adds 25: the button ends at 702
+    and only the end of their line goes under the bar.
+  390 x 664, the same phone with Safari's bars showing: scene 160, box 61 (two lines), button ends at
+    94 + 160 + 329 = 583; the bar starts at 588.
+
+  1440 x 900: 900 - 150 header = 750
+    scene  430   = 100vh - 470
+    panel  276   = left column: 22 pad + 80 name (2 x 40) + 50 job (4 + 2 x 23) + 64 why (10 + 2 x 27)
+                 + 52 their line (8 + 2 x 22) + 8 pad.  Right column is shorter: 22 + 20 label + 99 box
+                 + 26 note + 58 buttons + 8 = 233, so the button ends at 150 + 430 + 225 = 805.
+    quiet row 44
+    430 + 276 + 44 = 750.
+-->
+<style>
+  .scene { position:relative; overflow:hidden; background:#F6E9CC; height:clamp(160px, calc(100vh - 632px), 340px); height:clamp(160px, calc(100svh - 632px), 340px); }
+  .art, .over { position:absolute; inset:0; overflow:hidden; }
+  .dark .art { filter:brightness(.82) saturate(.92); }
+  .art > * { position:absolute; left:0; top:0; }
+  .art svg { display:block; } .art .wide { width:100%; height:100%; }
+  .half { width:720px; height:680px; transform-origin:0 0; }
+  .ground { width:100%; height:900px; background:#102047; }
+  .slide .half, .slide .ground, .slide .you-stand, .slide .you-plaque { transition:transform .32s var(--out); }
+
+  /* Labels in the scene always sit on their own solid ground. */
+  .over > * { position:absolute; left:0; top:0; }
+  .face { border:3px solid #F4EEE1; }
+  .plaque, .sign, .caption { background:#FFFDF8; color:#102047; }
+  .plaque { padding:2px 5px 3px; border-radius:3px; border-top:4px solid; font-size:12px; line-height:15px; white-space:nowrap; }
+  .plaque b { display:block; font-weight:700; font-size:13px; overflow:hidden; text-overflow:ellipsis; }
+  .sign { padding:3px 8px; border-radius:3px; border:1.5px solid #102047; font-weight:650; font-size:12.5px; line-height:16px; text-align:center; text-wrap:balance; }
+  .sign.known { border-bottom:4px solid #F0A81E; }
+  .sign.lone { font:800 16px/20px var(--head); padding:1px 10px 2px; }
+  .caption { left:50%; top:auto; bottom:2px; transform:translateX(-50%); padding:0 10px; background:#102047; color:#F4EEE1; font:700 15px/22px var(--head); white-space:nowrap; }
+  .dark .plaque, .dark .sign { background:#102047; color:#F4EEE1; } .dark .sign:not(.known) { border-color:#F4EEE1; }
+  .dark .sign.known { border-color:#F4EEE1; border-bottom-color:#F0A81E; }
+
+  /* Arch 80-440, what it carries 300-700, the other person 680-860. The page works from the first frame. */
+  @keyframes draw { from { stroke-dashoffset:1; } }
+  @keyframes grow { from { transform:scaleX(0); } }
+  @keyframes show { from { opacity:0; } }
+  @keyframes hang { from { opacity:0; transform:translateY(-8px); } }
+  @keyframes arrive { from { opacity:0; transform:translateY(8px); } }
+  .rib { stroke-dasharray:1; animation:draw .36s .08s cubic-bezier(.4,0,.2,1) backwards; }
+  .deck { transform-box:fill-box; animation:grow .32s .08s cubic-bezier(.4,0,.2,1) backwards; }
+  .bar { transform-box:fill-box; animation:grow .2s .32s var(--out) backwards; }
+  .late { animation:show .16s .4s backwards; }
+  .sign { animation:hang .16s backwards; }
+  .them { animation:arrive .18s .68s backwards; }
+  .still .art *, .still .over * { animation:none !important; } /* resize, or the web font arriving: just settle */
+  .calm *, .calm { animation:none !important; transition:none !important; }
+
+  .panel { background:var(--paper); }
+  .in { --box:clamp(61px, calc(100svh - 603px), 103px); max-width:640px; margin:auto; padding:10px 16px 6px; }
+  h1 { font-size:22px; line-height:25px; overflow-wrap:anywhere; }
+  .job { margin-top:2px; font-size:14px; line-height:19px; color:var(--muted); }
+  .why { margin-top:6px; font-size:16px; line-height:21px; font-weight:500; }
+  .their { margin-top:6px; font-size:14px; line-height:19px; color:var(--muted); }
+  label { display:block; margin-top:8px; font-size:13px; line-height:18px; font-weight:650; }
+  textarea { display:block; width:100%; height:var(--box); margin-top:3px; padding:8px 10px; resize:none; overflow:auto; font-size:16px; line-height:21px; color:var(--ink); background:var(--surface); border:1.5px solid var(--rule-strong); border-radius:6px; }
+  textarea:focus-visible { outline-offset:0; } textarea[readonly] { background:var(--sunken); }
+  .note { min-height:17px; margin-top:5px; font-size:13px; line-height:17px; color:var(--muted); }
+  .note.bad, .count.bad { color:var(--action-text); font-weight:650; }
+  .acts { display:flex; gap:10px; margin-top:8px; }
+  .acts .btn { flex:1 1 0; min-width:0; padding:0 8px; line-height:1.15; overflow-wrap:anywhere; }
+  .btn[aria-disabled=true], .btn[aria-disabled=true]:hover { background:var(--sunken); color:var(--ink); border-color:var(--rule-strong); cursor:default; }
+  .count { margin-top:4px; min-height:18px; font-size:13px; line-height:18px; color:var(--muted); }
+  .sent { min-height:calc(var(--box) + 68px); padding-top:12px; } .sent h2 { font-size:19px; line-height:24px; } .sent h2:focus { outline:none; }
+  .sent p { margin-top:6px; font-size:15px; line-height:21px; }
+  .quiet-row { display:flex; flex-wrap:wrap; column-gap:26px; margin:auto; max-width:640px; padding:0 16px; }
+  .quiet-row a { display:inline-flex; align-items:center; font-size:14px; }
+  [hidden] { display:none !important; }
+
+  @media (min-width:640px) { .scene { height:clamp(280px, calc(100vh - 581px), 430px); } }
+  /* Every person takes the same room on a phone, so "Someone else" stays under the thumb. */
+  @media (max-width:639px) { .job { min-height:38px; } .why { min-height:63px; } .note { min-height:34px; } }
+  @media (min-width:900px) {
+    .scene { height:clamp(272px, calc(100vh - 470px), 600px); }
+    .plaque { padding:3px 9px 4px; font-size:13px; line-height:17px; } .plaque b { font-size:14px; }
+    .sign { padding:5px 12px; font-size:15px; line-height:18px; }
+    .sign.lone { font-size:25px; line-height:32px; padding:4px 20px 6px; }
+    .caption { font-size:20px; line-height:28px; }
+    .in { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto 1fr; column-gap:56px; max-width:1240px; padding:22px 40px 8px; min-height:276px; }
+    form { grid-column:2; grid-row:1 / span 2; }
+    h1 { font-size:36px; line-height:40px; } .job { margin-top:4px; font-size:16px; line-height:23px; }
+    .why { margin-top:10px; font-size:19px; line-height:27px; } .their { margin-top:8px; font-size:15px; line-height:22px; }
+    label { margin:0; font-size:14px; line-height:20px; } textarea { height:95px; margin-top:4px; padding:10px 12px; line-height:24px; }
+    .note { margin-top:6px; font-size:14px; line-height:20px; min-height:20px; }
+    .acts { margin-top:10px; align-items:center; } .acts .btn { flex:0 1 auto; padding:0 1.35rem; }
+    .count { flex:1 1 0; margin:0; font-size:14px; }
+    .sent { padding-top:0; min-height:145px; } .sent h2 { font-size:24px; line-height:30px; } .sent p { font-size:16px; line-height:24px; }
+    .quiet-row { max-width:1240px; padding:0 40px; }
+  }
+  @media (max-width:899px) { .acts { flex-wrap:wrap; } .count { flex:1 0 100%; margin-top:-6px; } }
+</style>
+</head>
+<body>
+<script src="kit/bird.js"></script><script src="kit/kit.js"></script><script src="kit/people.js"></script><script src="kit/art.js"></script>
+<script>Kit.shell('Home');</script>
+
+<main>
+  <div class="scene" id="scene" aria-hidden="true"><div class="art" id="art"></div><div class="over" id="over"></div></div>
+  <section class="panel" aria-labelledby="name">
+    <div class="in">
+      <div>
+        <h1 id="name"></h1>
+        <p class="job" id="job"></p>
+        <p class="sr" id="summary"></p>
+        <p class="why" id="why"></p>
+      </div>
+      <form id="form" novalidate>
+        <div id="write">
+          <label for="msg" id="msgLabel"></label>
+          <textarea id="msg" aria-describedby="note"></textarea>
+          <p class="note" id="note"></p>
+        </div>
+        <div class="sent" id="sent" hidden><h2 id="sentHead" tabindex="-1"></h2><p id="sentBody"></p></div>
+        <div class="acts">
+          <button class="btn" id="send" type="submit"></button>
+          <button class="btn quiet" id="next" type="button"></button>
+          <p class="count" id="count"></p>
+        </div>
+      </form>
+      <p class="their" id="their"></p>
+    </div>
+    <nav class="quiet-row" aria-label="More"><a class="linkbtn" href="#find">See everyone in Find</a><a class="linkbtn" href="#ask">Open questions in Ask</a></nav>
+  </section>
+  <div class="sr" id="live" aria-live="polite"></div>
+  <div class="sr" id="alert" role="alert"></div>
+</main>
+
+<script>
+/* ---------- 1. Geometry. No DOM in here, so it can be checked on its own. ---------- */
+const Span = (() => {
+  const mix = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), r = n => +n.toFixed(1);
+
+  // The poster cut into layers. Background stays put; everything on a bluff goes with its own half (cut at x 720).
+  function cut() {
+    const svg = HERO.svg({ bridge: false, between: '<g id="cut"></g>' }), pre = 'h' + HERO.n + '-';
+    const body = svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>')), kids = [];
+    let depth = 0, from = 0;
+    for (const m of body.matchAll(/<(\/?)[a-zA-Z]+[^>]*?(\/?)>/g)) {
+      if (!m[1] && depth === 0) from = m.index;
+      if (m[1]) depth--; else if (!m[2]) depth++;
+      if (depth === 0) kids.push(body.slice(from, m.index + m[0].length));
+    }
+    const out = { pre, defs: '', bg: '', backL: '', backR: '', frontL: '', frontR: '' };
+    let stage = 'bg';
+    for (const k of kids) {
+      if (k.includes(`id="${pre}cut"`)) { stage = 'front'; continue; }
+      if (k.startsWith('<defs')) { out.defs += k; continue; }
+      if (k.startsWith('<clipPath')) { if (stage === 'bg') stage = 'back'; out.defs += `<defs>${k}</defs>`; continue; }
+      if (stage === 'bg') { out.bg += k; continue; }
+      const xs = [...k.matchAll(/translate\((-?[\d.]+)|c?x1?="(-?[\d.]+)|[ML](-?[\d.]+)/g)].map(m => +(m[1] ?? m[2] ?? m[3])).filter(x => Math.abs(x) > 6.01 || k.startsWith('<path'));
+      if (!xs.length || Math.min(...xs) < 725) out[stage + 'L'] += k;
+      if (!xs.length || Math.max(...xs) > 715) out[stage + 'R'] += k;
+    }
+    // The right cliff was cut square where the old lake hid it. Give it a foot so it meets the wider water.
+    out.backR += '<path d="M856 604L842 615L833 620L829 628L818 633L812 642L800 650H860Z" fill="#CEC4B1"/><path d="M842 615L833 620L829 628L818 633L812 642L800 650" fill="none" stroke="#A39A8C" stroke-width="1.2"/>';
+    return out;
+  }
+
+  // Where everything stands for a stage of w x h and two class years.
+  function plan(w, h, you, them) {
+    const k = clamp((w - 390) / 710, 0, 1), older = Math.min(you, them), younger = Math.max(you, them), gap = younger - older;
+    const t = Math.min(1, (gap / 45) ** .8), v = clamp(h / mix(212, 430, k), .7, 1.3);
+    const near = mix(118, 270, k) * v, far = Math.max(near, Math.min(w - 2 * mix(44, 145, k), 1500));
+    const W = mix(near, far, t), L = (w - W) / 2, R = L + W, y0 = h * mix(.5, .651, k), D = mix(22, 24, k);
+    const s = Math.max(mix(mix(.78, 1.2, k), mix(.6, .82, k), t) * v, L / 562);
+    const from = older - 4, years = gap + 4, face = Math.round(mix(44, 56, k)), bench = y0 - 28 * s;
+    // The bluffs are not mirror images. The y 520 bench is centred on art x 489 on the left (77 in from the rim) and
+    // on 912 on the right (38 in). On a phone's widest spans the left bench is off the screen, so that person
+    // stands on the end of the road instead.
+    const xl = Math.max(face / 2 + 6, L - 77 * s), xr = Math.min(w - face / 2 - 6, R + 38 * s), offBench = 566 - (L - xl) / s > 518;
+    return { w, h, k, t, W, L, R, y0, s, gap, older, younger, from, years, face, D, youLeft: you <= them, cx: w / 2,
+      left: { x: xl, y: offBench ? y0 - D / 2 - 1.5 : bench }, right: { x: xr, y: bench },
+      b: Math.max(w / 1440, mix(.5, .8, k)), a: W / 2 - 25 * s, u: 54 * s, H: mix(mix(58, 156, k), mix(62, 100, k), t) * v,
+      x: y => L + (y - from) / years * W };
+  }
+
+  // Signs: [{w, h, known}] -> positions. A wide stage gets an arch tall enough to hold them all. A narrow one carries
+  // a single sign: under the arch if it fits between the ribs, else on two posts above the crown. The arch never grows.
+  function hang(p, signs) {
+    if (p.w < 900) {
+      const q = signs[0], crownY = p.y0 - p.H, need = Math.max(7, ((q.w / 2 + 5) / p.a) ** 2 * (p.H + p.u)), room = p.H - p.D / 2 - 4 - q.h;
+      q.x = p.cx - q.w / 2; q.up = need <= room ? 'arch' : 'over'; q.y = need <= room ? crownY + mix(need, room, .4) : Math.max(2, crownY - 7 - q.h);
+      return [q];
+    }
+    const g = 5, base = p.D / 2 + (p.gap < 4 ? 5 : 0) + mix(7, 12, p.k), top0 = mix(10, 18, p.k), cap = p.y0 - 8;
+    const order = [...signs].sort((m, n) => (m.known - n.known) || (m.w - n.w)), crown = order.filter(q => !q.known), known = order.filter(q => q.known);
+    const tall = l => l.reduce((n, q) => n + q.h + g, 0) - (l.length ? g : 0), half = d => p.a * Math.sqrt(Math.max(0, d) / (p.H + p.u));
+    const across = crown.reduce((n, q) => n + q.w + 12, -12), row = !known.length && crown.length > 1 && across / 2 + 8 < half(top0 + Math.max(...crown.map(q => q.h)));
+    if (row) {
+      let x = p.cx - across / 2; for (const q of crown) { q.x = x; x += q.w + 12; }
+      const y = p.y0 - p.H + top0 + (p.H - base - top0 - crown[0].h) * .3; for (const q of crown) { q.y = y; q.up = 'arch'; }
+      return order;
+    }
+    if (known.length && crown.length === 1) { // a city has no Westlake year, so beside dated signs it stands over the crown
+      const q = crown.pop(); p.H = Math.min(cap, Math.max(p.H, tall(known) + base + top0));
+      const deep = tall(known) + base; while (p.H < 190 * p.y0 / 280 && p.H - deep < ((known[0].w / 2 + 5) / p.a) ** 2 * (p.H + p.u)) p.H += 2; // clear the ribs
+      q.x = p.cx - q.w / 2; q.y = p.y0 - p.H - 7 - q.h; q.up = 'over';
+    }
+    p.H = Math.min(cap, Math.max(p.H, tall([...crown, ...known]) + (crown.length && known.length ? 3 : 0) + base + top0));
+    const crownY = p.y0 - p.H, floor = p.y0 - base;
+    let y = floor; for (const q of [...known].reverse()) { y -= q.h; q.x = p.cx - q.w / 2; q.y = y; q.down = true; y -= g; }
+    const room = (known.length ? y - 3 : floor) - tall(crown); let off = 0, need = crownY + top0;
+    for (const q of crown) { need = Math.max(need, crownY + ((q.w / 2 + 6) / p.a) ** 2 * (p.H + p.u) - off); off += q.h + g; }
+    if (crown.length === 1 && !known.length) need = Math.max(need, crownY + (room - crownY) * .45);
+    y = Math.max(crownY + 6, Math.min(need, room)); crown.forEach((q, i) => { q.x = p.cx - q.w / 2; q.y = y; q.up = i ? 'sign' : 'arch'; y += q.h + g; });
+    return order;
+  }
+
+  const archY = (p, x) => p.y0 - p.H + (p.H + p.u) * ((x - p.cx) / p.a) ** 2;
+
+  // Years standing in the water: a piling for each one, a painted board for a handful.
+  function water(p) {
+    const step = [1, 2, 5, 10, 20, 50].find(n => p.years / n <= 6.5 && p.W / p.years * n >= 44) || 50;
+    const top = p.y0 + 18 * p.b, bed = p.y0 + 96.5 * p.s, yg = Math.max(top + 26, mix(top, bed, .62)); let o = '';
+    [[.1, .3], [.3, .8], [.52, .2], [.68, .72], [.86, .42], [.42, .5], [.78, .12]].forEach(([x, y], i) => { const n = 16 + (i * 13) % 26; o += `<path d="M${r(p.L + x * p.W - n / 2)} ${r(mix(top + 6, bed - 5, y))}h${n}" stroke="#F4EEE1" stroke-width="1.4" opacity=".7"/>`; });
+    for (let y = p.from; y <= p.younger; y++) { const x = p.x(y); if (Math.min(x - p.L, p.R - x) < 14 * p.s) continue; o += `<path d="M${r(x)} ${r(yg - 5 - (y * 7) % 4)}V${r(yg + 6)}" stroke="#4E2615" stroke-width="${r(mix(1.4, 3, p.k))}"/>` + (p.W / p.years > 12 ? `<path d="M${r(x - 4)} ${r(yg + 6)}h8" stroke="#F4EEE1" stroke-width="1" opacity=".8"/>` : ''); }
+    // Boards stand at their true year and clear of the arch's own legs. One year alone is not a gauge, so it is two or none.
+    const bw = mix(36, 44, p.k), clear = p.a * Math.sqrt((yg - 20 - p.y0 + p.H) / (p.H + p.u)) - bw / 2 - 5, boards = [];
+    for (let y = Math.ceil(p.from / step) * step; y <= p.younger; y += step) if (Math.abs(p.x(y) - p.cx) <= clear) boards.push(y);
+    if (boards.length < 2) boards.length = 0;
+    for (const y of boards) { const x = p.x(y);
+      o += `<rect x="${r(x - bw / 2)}" y="${r(yg - 20)}" width="${r(bw)}" height="18" rx="2" fill="#F4EEE1" stroke="#102047" stroke-width="1.2"/><text x="${r(x)}" y="${r(yg - 6.6)}" text-anchor="middle" fill="#102047" font-family="'Libre Franklin',sans-serif" font-weight="700" font-size="${r(mix(12, 13, p.k))}">${y}</text>`; }
+    return o;
+  }
+
+  // The Pennybacker again, in the poster's own rust, at whatever width the years ask for.
+  function bridge(p, signs) {
+    const { cx, y0, a, u, H, D } = p, crown = y0 - H, foot = y0 + u, q = 2 * crown - foot, dir = p.youLeft ? 1 : -1, w = mix(5.5, 8.5, p.k);
+    const rib = (dy, inset, attrs) => `<path class="rib" pathLength="1" d="M${r(cx - dir * (a - inset))} ${r(foot + dy)}Q${r(cx)} ${r(q + dy * 2.4)} ${r(cx + dir * (a - inset))} ${r(foot + dy)}" fill="none" ${attrs}/>`;
+    const step = clamp(10 * p.s, 8, 14); let rods = '', legs = '';
+    for (let i = 0; i * step < a; i++) for (const e of i ? [-1, 1] : [1]) { const x = cx + e * i * step, y = archY(p, x);
+      if (y < y0 - D / 2) rods += `M${r(x)} ${r(y)}V${r(y0)}`; else if (y > y0 + D / 2 + 3) legs += `M${r(x)} ${r(y0)}V${r(y)}`; }
+    const origin = `style="transform-origin:${p.youLeft ? 'left' : 'right'} center"`, end = 72 * p.s;
+    const lane = (y, yours, upper) => { const side = yours === p.youLeft ? 'left' : 'right', lh = (D - 7) / 2;
+      return `<rect class="bar" style="transform-origin:${side} center" x="${r(p.x(y - 4) + 1)}" y="${r(y0 - D / 2 + 2.5 + (upper ? 0 : lh + 2))}" width="${r(p.x(y) - p.x(y - 4) - 2)}" height="${r(lh)}" fill="${yours ? '#C8102E' : '#F4EEE1'}" stroke="#F4EEE1" stroke-width="1.3"/>`; };
+    const both = p.gap < 4 ? `<rect class="late" x="${r(p.x(p.younger - 4))}" y="${r(y0 - D / 2 - 5)}" width="${r(p.x(p.older) - p.x(p.younger - 4))}" height="${r(D + 10)}" fill="#F0A81E" stroke="#4E2615" stroke-width="1.4"/>` : '';
+    let links = ''; const link = (s2, y1, y2) => { for (const e of [-1, 1]) { const x = s2.x + s2.w / 2 + e * (s2.w / 2 - 9), top = y1 ?? archY(p, x); if (top < y2) links += `M${r(x)} ${r(top)}V${r(y2)}`; } };
+    signs.forEach((m, i) => { if (m.up === 'arch') link(m, null, m.y); if (m.up === 'over') { const e = Math.min(m.w / 2 - 9, p.a * .3); for (const x of [cx - e, cx + e]) links += `M${r(x)} ${r(m.y + m.h)}V${r(archY(p, x))}`; } if (m.up === 'sign') { const n = signs[i - 1].w < m.w ? signs[i - 1] : m; link(n, m.y - 6, m.y); } if (m.down) link(m, m.y + m.h, Math.min(y0 - D / 2 - 5, m.y + m.h + 30)); });
+    return `<svg class="wide" focusable="false">${water(p)}
+      ${rib(-3, -2, `stroke="#4E2615" stroke-width="${r(w * .65)}"`)}
+      <path class="late" d="${rods}" stroke="#4E2615" stroke-width="1.1" opacity=".85"/><path class="late" d="${legs || 'M0 0'}" stroke="#4E2615" stroke-width="${r(mix(2, 3, p.k))}"/>
+      ${rib(0, 0, `stroke="#8A4527" stroke-width="${r(w)}"`)}${rib(-w * .34, 0, 'stroke="#C2703F" stroke-width="1.7"')}
+      <g class="deck" ${origin}><rect x="${r(p.L - end)}" y="${r(y0 - D / 2)}" width="${r(p.W + 2 * end)}" height="${r(D)}" fill="#4E2615"/><path d="M${r(p.L - end)} ${r(y0 - D / 2)}H${r(p.R + end)}M${r(p.L - end)} ${r(y0 + D / 2)}H${r(p.R + end)}" stroke="#8A4527" stroke-width="3"/></g>
+      ${both}${lane(p.older, p.youLeft, true)}${lane(p.younger, !p.youLeft, false)}
+      <path class="late" d="${links || 'M0 0'}" stroke="#4E2615" stroke-width="2"/></svg>`;
+  }
+
+  function background(p, c) {
+    const rows = [0, 1, 2, 3].map(i => `<rect x="-20" y="${566.5 + 7 * i}" width="1480" height="7" fill="url(#${c.pre}hhw${i})"/>`).join('');
+    return `${c.defs}<g transform="translate(${r(p.cx - 720 * p.b)} ${r(p.y0 - 548 * p.b)}) scale(${p.b.toFixed(4)})">${c.bg}<rect x="-20" y="566" width="1480" height="900" fill="#6F86B1"/>${rows}</g>`;
+  }
+  const move = p => ({ L: `translate(${r(p.L - 566 * p.s)}px,${r(p.y0 - 548 * p.s)}px) scale(${p.s.toFixed(4)})`, R: `translate(${r(p.R - 154 * p.s)}px,${r(p.y0 - 548 * p.s)}px) scale(${p.s.toFixed(4)})`, ground: `translateY(${r(p.y0 + 96.5 * p.s)}px)` });
+  return { cut, plan, hang, bridge, background, move, archY };
+})();
+</script>
+
+<script>
+/* ---------- 2. The page ---------- */
+(() => {
+  const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  const as = PEOPLE.viewers[Kit.as] ? Kit.as : 'chicago', me = PEOPLE.viewers[as], fail = new URLSearchParams(location.search).get('fail') === '1';
+  const list = Kit.data === 'empty' ? PEOPLE.intros[as].slice(-1) : PEOPLE.intros[as];
+  const bare = n => n.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.?\s+/, ''), first = p => bare(p.name).split(' ')[0];
+  const listed = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const asks = "a Westlake student"; // "not your name or email" is only true if student replies are relayed; don't ship this button to students until they are
+  const state = list.map(p => ({ draft: p.first, status: 'idle', error: '' }));
+  let at = 0, notice = '';
+  const apart = n => n === 0 ? 'Same class' : `${['', 'One year', 'Two years', 'Three years'][n] || n + ' years'} apart`; // class years are all a profile holds, so never say who was there when
+  if (Kit.calm) document.documentElement.classList.add('calm');
+
+  /* scene */
+  const c = Span.cut(), art = $('art'), over = $('over'), half = (side, body) => `<svg class="half" data-side="${side}" viewBox="${side === 'L' ? 0 : 720} 0 720 680" focusable="false">${body}</svg>`;
+  art.innerHTML = `<svg class="wide" id="bg" focusable="false"></svg>${half('L', c.backL)}${half('R', c.backR)}<div id="bridge" class="wide"></div><div class="ground"></div>${half('L', c.frontL)}${half('R', c.frontR)}`;
+  let bgKey = '';
+
+  // An activity you both did belongs to the years you were both there. A college or a city has no Westlake year, so it hangs at the crown.
+  const known = (p, s) => Math.abs(p.year - me.year) < 4 && (me.did.includes(s) || /^Same .* at Westlake$|^Class of /.test(s));
+
+  function scene(p, fresh, still) {
+    const box = $('scene'), w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+    const g = Span.plan(w, h, me.year, p.year), key = w + 'x' + h, name = bare(p.name), narrow = w < 900;
+    const shared = narrow ? [p.shared.find(s => known(p, s)) || p.shared[0]] : p.shared, lone = p.shared.length === 1, tagYear = y => w < 640 ? y : `Class of ${y}`;
+    if (key !== bgKey) { $('bg').innerHTML = Span.background(g, c); bgKey = key; }
+    box.classList.toggle('still', !!still); box.classList.toggle('slide', fresh); // bluffs glide only between people, never on resize or first load
+    const m = Span.move(g); art.querySelectorAll('.half').forEach(e => { e.style.transform = m[e.dataset.side]; }); art.querySelector('.ground').style.transform = m.ground;
+
+    // your marker stays in the page so it can ride the bluff; everything else is new each time
+    let mine = over.querySelector('.you-stand'), tag = over.querySelector('.you-plaque');
+    if (!mine) { over.innerHTML = `<div class="you-stand">${Kit.face(me.name, g.face, true)}</div><div class="plaque you-plaque" style="border-color:#C8102E"><b>You</b><span></span></div>`; mine = over.firstChild; tag = over.lastChild; }
+    tag.lastChild.textContent = tagYear(me.year);
+    over.querySelectorAll('.fresh').forEach(e => e.remove());
+    const gapText = g.gap === 0 ? `Same class, ${me.year}` : g.gap < 4 ? `Classes ${apart(g.gap).toLowerCase()}` : apart(g.gap);
+    const signMax = Math.round(narrow ? 150 : Math.min(g.a * 1.74, Math.max(150, g.a * 1.05))); // a long sign wraps before it crosses both ribs
+    over.insertAdjacentHTML('beforeend', `<div class="caption fresh">${gapText}</div>` + shared.map(s => `<div class="sign fresh${lone ? ' lone' : ''}${known(p, s) ? ' known' : ''}" style="max-width:${signMax}px">${esc(s)}</div>`).join('')
+      + `<div class="them fresh">${Kit.face(name, g.face)}</div><div class="plaque them fresh" style="border-color:${Kit.tint(name)}"><b>${esc(first(p))}</b>${tagYear(p.year)}</div>`);
+    const signs = [...over.querySelectorAll('.sign')].map((el, i) => ({ el, w: el.offsetWidth, h: el.offsetHeight, known: known(p, shared[i]) }));
+    const hung = Span.hang(g, signs); hung.forEach((q, i) => { q.el.style.left = q.x + 'px'; q.el.style.top = q.y + 'px'; q.el.style.animationDelay = .46 + i * .04 + 's'; });
+    const stand = left => { const q = left ? g.left : g.right; return [q.x - g.face / 2, q.y - g.face]; };
+    const plate = (el, left) => { el.style.maxWidth = Math.max(60, g.L + 10) + 'px'; const pw = el.offsetWidth, inset = left ? g.left.x : w - g.right.x, edge = g.L - (g.k > .5 ? 12 * g.s : -8), x = Math.max(3, Math.min(edge - pw, inset - pw / 2)); return [left ? x : w - x - pw, g.y0 + g.D / 2 + 5]; };
+    const [yx, yy] = stand(g.youLeft); mine.style.transform = `translate(${yx}px,${yy}px)`;
+    const [tx, ty] = plate(tag, g.youLeft); tag.style.transform = `translate(${tx}px,${ty}px)`;
+    const [face, theirTag] = over.querySelectorAll('.them'), [fx, fy] = stand(!g.youLeft), [px, py] = plate(theirTag, !g.youLeft);
+    face.style.left = fx + 'px'; face.style.top = fy + 'px'; theirTag.style.left = px + 'px'; theirTag.style.top = py + 'px';
+    mine.firstChild.style.width = mine.firstChild.style.height = g.face + 'px';
+    $('bridge').innerHTML = Span.bridge(g, hung);
+  }
+
+  /* words */
+  function words() {
+    const p = list[at], s = state[at], f = first(p), last = at === list.length - 1, gap = Math.abs(p.year - me.year);
+    $('name').textContent = p.name;
+    $('job').textContent = [`Class of ${p.year}`, p.now, p.city].filter(Boolean).join(' · ');
+    $('why').textContent = p.why;
+    $('their').textContent = p.line ? `${f} wrote: “${p.line}”` : ''; $('their').hidden = !p.line;
+    $('summary').textContent = `A bridge joins you, class of ${me.year}, and ${p.name}, class of ${p.year}. ${gap === 0 ? 'You are in the same class.' : `Your classes are ${apart(gap).toLowerCase()}.`} It carries what you share: ${listed(p.shared)}.`;
+    $('msgLabel').textContent = me.student ? `Your question for ${f}` : `Your message to ${f}`;
+    if ($('msg').value !== s.draft) { $('msg').value = s.draft; $('msg').scrollTop = 0; }
+    $('msg').style.height = ''; s.lost = false;
+    $('next').hidden = list.length === 1; $('next').textContent = last ? `Back to ${first(list[0])}` : 'Someone else';
+    form();
+  }
+  const lostText = i => `Your ${me.student ? 'question for' : 'message to'} ${first(list[i])} didn’t send. It’s still there under ${first(list[i])}’s name.`;
+  function form() {
+    const p = list[at], s = state[at], f = first(p), sent = s.status === 'sent', busy = s.status === 'sending';
+    $('write').hidden = sent; $('sent').hidden = !sent; $('send').hidden = sent;
+    $('send').textContent = busy ? 'Sending' : (me.student ? 'Ask ' : 'Email ') + f;
+    busy ? $('send').setAttribute('aria-disabled', 'true') : $('send').removeAttribute('aria-disabled');
+    $('msg').readOnly = busy; s.invalid ? $('msg').setAttribute('aria-invalid', 'true') : $('msg').removeAttribute('aria-invalid');
+    $('note').className = s.error ? 'note bad' : 'note';
+    $('note').textContent = s.error || (me.student ? `Goes on the Ask page as “a Westlake student”, not your name.` : `${f} won’t see your email address unless they reply.`);
+    $('sentHead').textContent = me.student ? 'Your question is on the Ask page.' : `Sent to ${p.name}.`;
+    $('sentBody').textContent = me.student ? `It’s signed “a Westlake student”. If ${f} answers, everyone can read it there.` : `If ${f} replies, it will come to your own email.`;
+    const lost = state.findIndex(q => q.lost); // a failure stays up until that person is opened again
+    $('count').className = lost < 0 ? 'count' : 'count bad';
+    $('count').textContent = (lost < 0 ? notice : lostText(lost)) || (list.length === 1 ? `${f} is your only introduction for now.` : at === list.length - 1 ? `${f} is the last of your ${list.length} introductions.` : `Introduction ${at + 1} of ${list.length}`);
+  }
+  const say = (id, t) => { $(id).textContent = ''; requestAnimationFrame(() => { $(id).textContent = t; }); };
+
+  $('next').addEventListener('click', () => { // rapid presses only replace what is there; nothing is queued
+    at = (at + 1) % list.length; notice = ''; words(); scene(list[at], true);
+    const p = list[at]; say('live', `Now showing ${p.name}, class of ${p.year}. ${p.why} ${at === list.length - 1 ? `Last of ${list.length} introductions.` : `${at + 1} of ${list.length}.`}`);
+  });
+  $('msg').addEventListener('input', () => { const s = state[at]; s.draft = $('msg').value; grow(); if (s.error) { s.error = ''; s.invalid = false; form(); } });
+  // On a phone the box opens up to show the whole message once you go into it, and stays open so the button can't move under a tap.
+  const grow = () => { const m = $('msg'); if (innerWidth < 900 && m.scrollHeight > m.clientHeight) m.style.height = Math.min(m.scrollHeight + 3, 187) + 'px'; };
+  $('msg').addEventListener('focus', grow);
+
+  // A student's name and contact details stay out of the question. This is a courtesy to the writer; the server has to check again.
+  const parts = me.name.split(' ').join('|'), digits = t => (t.match(/\d(?:[\s().+-]*\d){6,}/g) || []).some(n => !/^((19|20)\d\d\D*)+$/.test(n)); // "1981 2022" is two years, not a phone number
+  const gives = t => new RegExp(`(^|[^\\p{L}])(${parts})([^\\p{L}\\d_]|$)`, 'iu').test(t) ? 'Your name is in the question. Take it out, then ask.'
+    : /\S+@\S+\.\S+/.test(t) || /(^|[^\w])@\w{2,}/.test(t) || digits(t) || new RegExp(`(${parts})[\\w.]*\\d`, 'i').test(t) ? 'Take out your email, phone number or username, then ask.' : '';
+  $('form').addEventListener('submit', e => {
+    e.preventDefault(); const i = at, p = list[i], s = state[i], f = first(p); if (s.status === 'sending' || s.status === 'sent') return;
+    s.draft = $('msg').value;
+    const stop = t => { s.error = t; s.invalid = true; form(); document.activeElement === $('msg') ? say('alert', t) : $('msg').focus(); }; // focus reads the note out; the alert is only for when focus is already there
+    if (!s.draft.trim()) return stop(me.student ? 'Write a question first.' : 'Write a message first.');
+    const leak = me.student && gives(s.draft); if (leak) return stop(leak);
+    s.error = ''; s.invalid = false; s.status = 'sending'; notice = ''; form(); say('live', 'Sending');
+    setTimeout(() => { // stands in for the real request
+      s.status = fail ? 'idle' : 'sent'; s.error = fail ? `That didn’t send. Your ${me.student ? 'question' : 'message'} is still here.` : '';
+      if (at === i) { const held = document.activeElement === $('send'); form(); fail ? say('alert', s.error) : (held ? $('sentHead').focus() : say('live', $('sentHead').textContent)); return; }
+      if (fail) s.lost = true; else notice = `${f} has your ${me.student ? 'question' : 'message'}.`;
+      form(); say(fail ? 'alert' : 'live', fail ? lostText(i) : notice);
+    }, 700);
+  });
+
+  words(); scene(list[at], false);
+  let size = $('scene').clientWidth + 'x' + $('scene').clientHeight;
+  new ResizeObserver(() => { const n = $('scene').clientWidth + 'x' + $('scene').clientHeight; if (n !== size) { size = n; scene(list[at], false, true); } }).observe($('scene'));
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => scene(list[at], false, true)); // sign widths change with the real font
+})();
+</script>
+</body>
+</html>

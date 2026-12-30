@@ -1,16 +1,22 @@
 import { useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, Send, Lock, Mail } from 'lucide-react';
-import { sendRelayMessage, obscureEmail, isContactUnlocked } from '../utils/messageRelayStore';
+import { ExternalLink, MessageCircleQuestion, Send, X } from 'lucide-react';
+import { canReceive, deliverMessage } from '../utils/messageRelayStore';
+import { NO_PROFILE, SEND_FAILED, afterSending, beforeSending, sendLabel } from '../utils/messageCopy';
 import Dialog from './ui/Dialog';
 import SuccessCheck from './motion/SuccessCheck';
-import DiamondBurst from './motion/DiamondBurst';
 import { fadeUp, transition } from '../lib/motion';
 
 /**
- * Compose and send a relayed message. Callers keep this mounted and toggle
- * `isOpen`, so the dialog can animate out. The last recipient is remembered
- * for the length of that exit, after the caller has already cleared it.
+ * Compose a private message to an alum. What it says before and after follows
+ * what really happens to the message (messageCopy.js). Two people can't use
+ * it: students, who ask on the Ask page where they're shown by class year, and
+ * anyone writing to a grad who's listed but has no account.
+ *
+ * Callers keep this mounted and toggle `isOpen`, so the dialog can animate
+ * out. The last recipient is remembered for the length of that exit, after the
+ * caller has already cleared it.
  */
 export default function SendMessageModal({ isOpen, onClose, recipient, ...rest }) {
   const [shown, setShown] = useState(recipient || null);
@@ -34,188 +40,131 @@ export default function SendMessageModal({ isOpen, onClose, recipient, ...rest }
 
 // Mounted fresh each time the dialog opens, so the draft always starts from
 // the defaults the caller passes.
-function Compose({ recipient, onClose, titleId, currentUser, defaultSubject = '', defaultBody = '', onSent }) {
+function Compose({ recipient, onClose, titleId, currentUser, senderName, asStudent = false, defaultSubject = '', defaultBody = '', onSent }) {
   const [subject, setSubject] = useState(defaultSubject || 'Hello from a fellow Chap');
   const [body, setBody] = useState(defaultBody || '');
-  const [isSent, setIsSent] = useState(false);
+  const [state, setState] = useState('open'); // open, sending, or deliverMessage's answer
+  const [error, setError] = useState('');
+  const [refused, setRefused] = useState(false); // the sender turned out to be a student
 
-  const recipientId = recipient.id || recipient.sourceId || recipient.key || 'contact';
-  const recipientName = recipient.name || 'Alumni Contact';
-  const recipientRole = recipient.career || recipient.current_position || recipient.role || recipient.primaryCareer || 'Westlake Alum';
-  const recipientEmail = recipient.email || recipient.contactInfo || '';
-  const isUnlocked = currentUser?.user?.id ? isContactUnlocked(currentUser.user.id, recipientId) : false;
-  const displayEmail = isUnlocked
-    ? (recipientEmail || 'Unlocked Direct Contact')
-    : (recipientEmail ? (recipient.obscuredEmail || obscureEmail(recipientEmail)) : 'kl93951@eanesisd.net (Protected)');
+  const name = recipient.name || 'this Chap';
+  const first = name.split(' ')[0];
+  const role = recipient.career || recipient.current_position || recipient.role || recipient.primaryCareer;
+  const done = state !== 'open' && state !== 'sending';
+  const blocked = asStudent || refused ? 'student' : !canReceive(recipient) ? 'no-account' : '';
 
-  const senderName = currentUser?.user?.user_metadata?.full_name || currentUser?.name || 'A fellow Chap';
-  const senderEmail = currentUser?.user?.email || currentUser?.email || 'kl93951@eanesisd.net';
-
-  const handleSend = (e) => {
+  const handleSend = async (e) => {
     e.preventDefault();
-    if (!body.trim()) return;
-
-    const senderId = currentUser?.user?.id || 'local_user';
-
-    const sent = sendRelayMessage({
-      senderId,
-      senderName,
-      senderEmail,
-      recipientId,
-      recipientName,
-      recipientEmail,
-      subject,
-      body,
-    });
-
-    setIsSent(true);
-    if (onSent) onSent(sent);
+    if (state !== 'open') return;
+    if (!body.trim()) { setError('Write something first.'); return; }
+    setError('');
+    setState('sending');
+    try {
+      const { result, record } = await deliverMessage({
+        senderId: currentUser?.user?.id || 'local_user',
+        senderName: senderName || currentUser?.user?.user_metadata?.full_name || currentUser?.name,
+        recipient,
+        subject,
+        body,
+      });
+      setState(result);
+      onSent?.(record);
+    } catch (err) {
+      console.error('[message]', err?.message);
+      setState('open');
+      if (err?.student) setRefused(true);
+      else setError(err?.noProfile ? NO_PROFILE : SEND_FAILED);
+    }
   };
-
-  const handleResetAndClose = () => onClose();
 
   return (
     <>
-          {/* Header */}
-          <div className="flex items-start justify-between pb-4 border-b border-rule">
-            <div>
-              <span className="text-sm font-semibold text-action-text">Message a Chap</span>
-              <h2 id={titleId} className="text-2xl font-semibold text-ink tracking-tight mt-0.5">
-                Message {recipientName}
-              </h2>
-              <p className="text-xs text-ink-muted mt-0.5">{recipientRole}</p>
-            </div>
-            <button
-              type="button"
-              onClick={handleResetAndClose}
-              aria-label="Close"
-              className="p-1 text-ink-faint hover:text-ink transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+      <div className="flex items-start justify-between gap-4 pb-4 border-b border-rule">
+        <div className="min-w-0">
+          <h2 id={titleId} className="font-heading text-2xl leading-tight text-ink">
+            {blocked === 'student' ? `A question for ${name}` : `Message ${name}`}
+          </h2>
+          {role && role !== 'Professional' && <p className="text-sm text-ink-muted mt-1">{role}</p>}
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="btn btn-ghost btn-icon shrink-0">
+          <X className="w-5 h-5" />
+        </button>
+      </div>
 
-          <AnimatePresence mode="wait" initial={false}>
-          {isSent ? (
-            <motion.div
-              key="sent"
-              variants={fadeUp}
-              initial="hidden"
-              animate="show"
-              className="py-6 text-center space-y-4"
-            >
-              <div className="relative w-14 h-14 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 rounded-full flex items-center justify-center mx-auto">
-                <SuccessCheck size={32} delay={0.1} />
-                <DiamondBurst delay={0.2} rx={52} ry={44} />
-              </div>
-              <h3 className="text-xl font-semibold text-ink">Message sent</h3>
-              <p className="text-sm text-ink-muted max-w-sm mx-auto leading-relaxed">
-                We emailed it to {recipientName} at <strong className="text-ink">{displayEmail}</strong>. Their reply comes straight to your inbox.
-              </p>
+      {blocked === 'student' && (
+        <div className="space-y-5 pt-5">
+          <p className="text-ink">Students ask on the Ask page instead of writing to alumni directly. You’re shown by class year, not by name, and alumni answer there.</p>
+          <Link to="/dashboard?tab=ask" onClick={onClose} className="btn btn-primary">
+            <MessageCircleQuestion className="w-4 h-4" />
+            <span>Go to Ask</span>
+          </Link>
+        </div>
+      )}
 
-              {/* Email Relay Receipt */}
-              <div className="bg-sunken border border-rule p-4 text-xs text-left panel space-y-2 text-ink">
-                <div className="font-semibold text-action-text flex items-center gap-1.5 text-xs">
-                  <Mail className="w-3.5 h-3.5" />
-                  <span>What they'll get</span>
-                </div>
-                <div className="space-y-1 font-mono text-[11px] text-ink-muted">
-                  <div><strong>To:</strong> {recipientName} &lt;{displayEmail}&gt;</div>
-                  <div><strong>Reply-To:</strong> {senderName} &lt;{senderEmail}&gt;</div>
-                  <div><strong>Subject:</strong> {subject}</div>
-                </div>
-                <div className="pt-2 border-t border-rule text-xs text-ink-muted font-sans leading-relaxed">
-                  When <strong>{recipientName}</strong> replies, it goes to <strong className="text-ink">{senderEmail}</strong>, and you'll see their email on their card.
-                </div>
-              </div>
+      {blocked === 'no-account' && (
+        <div className="space-y-5 pt-5">
+          <p className="text-ink">{first} is listed as a Westlake grad but hasn’t joined ChapConnect, so there’s no way to reach them from here yet.</p>
+          <a
+            href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(name)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="btn btn-secondary"
+          >
+            <span>Look for {first} on LinkedIn</span>
+            <ExternalLink className="w-4 h-4" aria-hidden="true" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
+        </div>
+      )}
 
-              <div className="pt-2">
-                {/* The Send button this replaced had focus; hand it to Done. */}
-                <button
-                  autoFocus
-                  onClick={handleResetAndClose}
-                  className="btn btn-primary w-full"
-                >
-                  Done
-                </button>
-              </div>
+      {!blocked && (
+        <AnimatePresence mode="wait" initial={false}>
+          {done ? (
+            <motion.div key="done" variants={fadeUp} initial="hidden" animate="show" className="space-y-4 pt-6" role="status">
+              {state === 'sent' && (
+                <span className="grid h-12 w-12 place-items-center rounded-full bg-good/15 text-good">
+                  <SuccessCheck size={28} delay={0.1} />
+                </span>
+              )}
+              <h3 className="font-heading text-xl text-ink">{afterSending(state, name, first).title}</h3>
+              <p className="text-ink-muted">{afterSending(state, name, first).text}</p>
+              {/* The Send button this replaced had focus; hand it to Done. */}
+              <button type="button" autoFocus onClick={onClose} className="btn btn-primary">Done</button>
             </motion.div>
           ) : (
-            <motion.form
-              key="compose"
-              onSubmit={handleSend}
-              className="space-y-4 pt-4"
-              initial={false}
-              exit={{ opacity: 0, y: -6, transition: transition.exit }}
-            >
-              {/* Privacy Notice Box with Sender Reply-To */}
-              <div className="bg-sunken border border-rule p-3.5 flex items-start gap-3 panel">
-                <Lock className="w-4 h-4 text-action-text shrink-0 mt-0.5" />
-                <div className="text-xs leading-relaxed text-ink-muted">
-                  <div className="font-semibold text-ink flex items-center gap-2">
-                    <span>Their email stays hidden:</span>
-                    <span className="font-mono bg-surface border border-rule px-1.5 py-0.5 text-ink-faint rounded-xs">
-                      {displayEmail}
-                    </span>
-                  </div>
-                  <p className="mt-1">
-                    We'll email them for you. Your email (<strong className="text-ink">{senderEmail}</strong>) goes with it, so they can reply from their own inbox.
-                  </p>
-                </div>
-              </div>
-
-              {/* Subject Field */}
+            <motion.form key="compose" onSubmit={handleSend} noValidate className="space-y-4 pt-5" initial={false} exit={{ opacity: 0, y: -6, transition: transition.exit }}>
               <div>
-                <label htmlFor="msg-subject" className="label">
-                  Subject
-                </label>
-                <input
-                  id="msg-subject"
-                  type="text"
-                  required
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="e.g. A question about UT engineering"
-                  className="w-full px-3.5 py-2.5 text-sm bg-sunken border border-rule text-ink focus:outline-none focus:border-action panel rounded-slight"
-                />
+                <label htmlFor="msg-subject" className="label">Subject</label>
+                <input id="msg-subject" type="text" value={subject} onChange={(e) => setSubject(e.target.value)} readOnly={state === 'sending'} className="input" />
               </div>
-
-              {/* Message Body Field */}
               <div>
-                <label htmlFor="msg-body" className="label">
-                  Message
-                </label>
+                <label htmlFor="msg-body" className="label">Message</label>
                 <textarea
                   id="msg-body"
-                  required
-                  rows={6}
+                  rows={7}
                   value={body}
-                  onChange={(e) => setBody(e.target.value)}
+                  onChange={(e) => { setBody(e.target.value); setError(''); }}
+                  readOnly={state === 'sending'}
+                  aria-describedby="msg-note msg-error"
+                  aria-invalid={error && !body.trim() ? true : undefined}
                   placeholder="Say who you are and what you'd like to ask"
-                  className="w-full px-3.5 py-2.5 text-sm bg-sunken border border-rule text-ink focus:outline-none focus:border-action panel rounded-slight leading-relaxed"
+                  className="input leading-relaxed"
                 />
               </div>
-
-              {/* Footer Buttons */}
-              <div className="pt-2 flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={handleResetAndClose}
-                  className="btn btn-ghost"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                >
+              <p id="msg-note" className="text-sm text-ink-muted">{beforeSending(first)}</p>
+              <p id="msg-error" role="alert" className="text-sm font-semibold text-bad empty:hidden">{error}</p>
+              <div className="flex items-center justify-end gap-3 pt-1">
+                <button type="button" onClick={onClose} className="btn btn-ghost">Cancel</button>
+                {/* aria-disabled, so the button keeps keyboard focus while it works. */}
+                <button type="submit" aria-disabled={state === 'sending' || undefined} className="btn btn-primary">
                   <Send className="w-4 h-4" />
-                  <span>Send message</span>
+                  <span>{state === 'sending' ? 'One moment' : sendLabel(first)}</span>
                 </button>
               </div>
             </motion.form>
           )}
-          </AnimatePresence>
+        </AnimatePresence>
+      )}
     </>
   );
 }

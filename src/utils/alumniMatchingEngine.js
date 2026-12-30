@@ -29,10 +29,32 @@ const METROS = {
   'Washington, D.C.': ['washington dc', 'washington, d', 'd.c.', 'bethesda', 'alexandria'],
   'Denver': ['denver', 'boulder'],
 };
+export const METRO_STATES = {
+  'San Francisco Bay Area': ['CA'], 'New York City': ['NY', 'NJ'], 'Austin': ['TX'], 'Dallas–Fort Worth': ['TX'], 'Houston': ['TX'], 'Los Angeles': ['CA'],
+  'Seattle': ['WA'], 'Chicago': ['IL'], 'Boston': ['MA'], 'Washington, D.C.': ['DC', 'MD', 'VA'], 'Denver': ['CO'],
+};
+const STATE_NAMES = { california: 'CA', 'new york': 'NY', 'new jersey': 'NJ', texas: 'TX', washington: 'WA', illinois: 'IL', massachusetts: 'MA', maryland: 'MD', virginia: 'VA', colorado: 'CO', 'district of columbia': 'DC', louisiana: 'LA' };
+// Too many places share these names to guess without a state.
+const NEEDS_STATE = new Set(['cambridge', 'alexandria', 'katy', 'burbank', 'pasadena', 'manhattan']);
+
+/** The metro area a city belongs to. The state counts: New Orleans, LA isn't Los Angeles. */
 export function metroFor(location) {
-  const l = ` ${String(location || '').toLowerCase()} `;
+  const parts = String(location || '').toLowerCase().replace(/\./g, '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length > 1 && /^(usa?|united states( of america)?)$/.test(parts[parts.length - 1])) parts.pop();
+  let [city = '', region = ''] = [parts[0], parts[parts.length - 1]];
+  if (parts.length < 2) {
+    // "Austin TX" and "Buffalo New York", but not "New York" on its own.
+    const m = city.match(/^(.+?)\s+([a-z]{2}|california|new york|new jersey|texas|illinois|massachusetts|colorado|virginia|maryland)$/);
+    const known = m && (STATE_NAMES[m[2]] || Object.values(STATE_NAMES).includes(m[2].toUpperCase()));
+    [city, region] = known && city !== 'new york' ? [m[1], m[2]] : [city, ''];
+  }
+  region = region.replace(/\s+\d{5}(-\d{4})?$/, '');
+  const state = STATE_NAMES[region] || region.toUpperCase();
+  if (/^washington$/.test(city) && state === 'DC') return 'Washington, D.C.';
   for (const [metro, keys] of Object.entries(METROS)) {
-    if (keys.some(k => (k.length <= 3 ? new RegExp(`\\b${k}\\b`).test(l) : l.includes(k)))) return metro;
+    if (state && !METRO_STATES[metro].includes(state)) continue;
+    const hit = keys.find((k) => (k === 'la' ? city === 'la' : new RegExp(`(^|[^a-z])${k.replace(/\./g, '')}([^a-z]|$)`).test(city)));
+    if (hit && (state || !NEEDS_STATE.has(hit))) return metro;
   }
   return '';
 }
@@ -49,17 +71,27 @@ function detectField(text) {
   if (!text) return null;
   const lower = text.toLowerCase();
   for (const [field, keywords] of Object.entries(FIELD_MAP)) {
-    if (keywords.some(k => lower.includes(k))) return field;
+    // Short ones only as whole words: "ai" is in "trainer" and "hair".
+    if (keywords.some(k => (k.length <= 3 ? new RegExp(`\\b${k}\\b`).test(lower) : lower.includes(k)))) return field;
   }
   return null;
 }
 
+// Profile fields come from many versions of the app, and one that isn't plain
+// text would take down every page that lists people.
+const str = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+const TEXT = new Set(['name', 'email', 'college', 'undergraduate_education', 'education', 'first_grad_education', 'second_grad_education', 'major', 'company', 'career', 'current_position', 'role', 'industry', 'location']);
+
 export function extractAlumProfile(input) {
-  let raw = input;
+  let raw = Object.fromEntries(Object.entries(input || {}).map(([k, v]) => [k, TEXT.has(k) ? str(v) : v]));
   let meta = {};
   if (raw.post_grad_program && typeof raw.post_grad_program === 'string') {
-    try { meta = JSON.parse(raw.post_grad_program); } catch { /* ignore */ }
+    try { meta = JSON.parse(raw.post_grad_program) || {}; } catch { /* ignore */ }
+    if (typeof meta !== 'object' || Array.isArray(meta)) meta = {};
   }
+
+  for (const k of ['undergradCollege', 'firstGrad', 'secondGrad', 'undergradMajor', 'company', 'location', 'industry', 'metro', 'contactInfo', 'contactPlatform', 'westlakeHighlight', 'avatar', 'linkedin']) meta[k] = str(meta[k]);
+  if (Array.isArray(meta.jobs)) meta.jobs = meta.jobs.filter(j => j && typeof j === 'object').map(j => ({ ...j, company: str(j.company), role: str(j.role), industry: str(j.industry) }));
 
   const schools = [
     raw.college,
@@ -70,22 +102,24 @@ export function extractAlumProfile(input) {
     meta.undergradCollege,
     meta.firstGrad,
     meta.secondGrad,
-  ].filter(Boolean).map(s => String(s).trim());
+  ].filter(Boolean);
 
   const majors = [
     raw.major,
     meta.undergradMajor,
-  ].filter(Boolean).map(s => String(s).trim());
+  ].filter(Boolean);
 
-  let company = (raw.company || meta.company || '').trim();
+  let company = raw.company || meta.company;
   if (!company && (raw.current_position || raw.career)) {
-    const atMatch = (raw.current_position || raw.career || '').match(/(?:at|@)\s+([^,]+)/i);
+    // "Engineer at Dell", but not "Stay at home parent".
+    const atMatch = (raw.current_position || raw.career || '').match(/(?<!stay[\s-])(?:\bat\b|@)\s+([^,]+)/i);
     if (atMatch) company = atMatch[1].trim();
   }
 
   if (Array.isArray(meta.jobs)) {
-    const cur = meta.jobs.find(j => j?.current) || meta.jobs[0];
-    if (cur?.company && !company) company = String(cur.company).trim();
+    // Only a job they still have. Older lists don't say, so the first one counts.
+    const cur = meta.jobs.find(j => j?.current) || (meta.jobs.some(j => j && 'current' in j) ? null : meta.jobs[0]);
+    if (cur?.company && !company) company = cur.company;
     if (cur?.role && !raw.career) raw = { ...raw, career: cur.role };
   }
   const careers = [
@@ -94,14 +128,16 @@ export function extractAlumProfile(input) {
     raw.role,
     raw.industry,
     company,
-  ].filter(Boolean).map(s => String(s).trim());
+  ].filter(Boolean);
 
   const locations = [
     raw.location,
     meta.location,
-  ].filter(Boolean).map(s => String(s).trim());
+  ].filter(Boolean);
 
-  const gradYear = parseInt(raw.grad_year || raw.gradYear, 10) || null;
+  // Westlake opened in 1969. Anything far outside that is a typo.
+  const typedYear = parseInt(raw.grad_year || raw.gradYear, 10);
+  const gradYear = typedYear >= 1960 && typedYear <= new Date().getFullYear() + 10 ? typedYear : null;
 
   // Work history. Newer profiles keep a list of jobs in the meta; older ones
   // have a single company and position, which become a one-job list.
@@ -111,8 +147,11 @@ export function extractAlumProfile(input) {
       ? [{ company, role: raw.career || raw.current_position || '', current: true }]
       : []
   ).filter(j => j && (j.company || j.role));
-  const currentJob = jobs.find(j => j.current) || jobs[0] || null;
-  const industry = meta.industry || currentJob?.industry || detectField([currentJob?.role, currentJob?.company, raw.career].join(' ')) || '';
+  const currentJob = jobs.find(j => j.current) || (jobs.some(j => 'current' in j) ? null : jobs[0]) || null;
+  const lastJob = currentJob || jobs[0];
+  const industry = meta.industry || lastJob?.industry
+    // The job says more than the employer: a marketer at Dell works in marketing.
+    || detectField(lastJob?.role || raw.career) || detectField([lastJob?.role, lastJob?.company, raw.career].join(' ')) || '';
 
   return {
     id: raw.id || raw.user_id,
@@ -134,24 +173,24 @@ export function extractAlumProfile(input) {
     classes: toList(raw.favorite_classes || raw.classes),
     highlight: meta.westlakeHighlight || '',
     avatar: meta.avatar || '',   // "color:look" mascot Chap, when they picked one
-    openTo: Array.isArray(meta.openTo) ? meta.openTo : [],
+    openTo: Array.isArray(meta.openTo) ? meta.openTo.filter(x => typeof x === 'string') : [],
     // Said yes to students reaching out (onboarding's first preference). Only
     // these alumni are emailed about questions.
     contactConsent: !!meta.contactConsent,
     jobs,
     pastCompanies: jobs.filter(j => j !== currentJob).map(j => j.company).filter(Boolean),
     industry,
-    metro: meta.metro || metroFor(locations[0] || ''),
+    metro: locations[0] ? metroFor(locations[0]) : (meta.metro || ''),
     // Students only: cities they might live in after college.
     targetCities: toList(meta.targetCities),
-    groups: Array.isArray(meta.groups) ? meta.groups : [],
+    groups: Array.isArray(meta.groups) ? meta.groups.filter(x => typeof x === 'string') : [],
     // For the profile drawer: the undergrad school on its own, and further
     // study as {school, degree, year}. Older profiles only have the one-line
     // labels, which become entries with just a school.
-    undergrad: String(meta.undergradCollege || raw.college || raw.undergraduate_education || '').trim(),
+    undergrad: meta.undergradCollege || raw.college || raw.undergraduate_education || '',
     gradPrograms: (Array.isArray(meta.education) && meta.education.length
-      ? meta.education
-      : [meta.firstGrad || raw.first_grad_education, meta.secondGrad || raw.second_grad_education].filter(Boolean).map(s => ({ school: String(s).trim() }))
+      ? meta.education.filter(g => g && typeof g === 'object').map(g => ({ school: str(g.school), degree: str(g.degree), year: str(g.year) }))
+      : [meta.firstGrad || raw.first_grad_education, meta.secondGrad || raw.second_grad_education].filter(Boolean).map(s => ({ school: s }))
     ).filter(g => g && (g.school || g.degree)),
     linkedin: meta.linkedin || '',
     prominentConnector: !!(meta.prominentConnector || raw.is_prominent_connector),
@@ -328,55 +367,17 @@ export function scoreAlumniPair(seeker, candidate) {
 }
 
 /**
- * A first message from one alum to another. Opens with the one thing the two
- * have in common, then asks for something small and specific.
- */
-export function generateAlumniOutreachDraft(seekerProfile, candidateProfile) {
-  const seeker = extractAlumProfile(seekerProfile);
-  const cand = candidateProfile.schools ? candidateProfile : extractAlumProfile(candidateProfile);
-  const { breakdown } = scoreAlumniPair(seeker, cand);
-
-  const candFirstName = cand.name ? cand.name.split(' ')[0] : 'there';
-  const seekerClass = seeker.gradYear ? ` (WHS '${String(seeker.gradYear).slice(-2)})` : '';
-  const sameSchool = breakdown.college === 35;
-
-  const subject = sameSchool
-    ? `Fellow Chap and ${cand.primarySchool} alum`
-    : `Hello from a fellow Chap${seekerClass}`;
-
-  const about = [
-    seeker.location && `in ${seeker.location}`,
-    seeker.primaryCareer && seeker.primaryCareer !== 'Professional' && `working in ${seeker.primaryCareer}`,
-  ].filter(Boolean).join(', ');
-
-  let common = 'I found you in the alumni directory on ChapConnect.';
-  if (sameSchool) common = `I saw on ChapConnect that you went to ${cand.primarySchool} too.`;
-  else if (breakdown.field >= 20) common = `I saw on ChapConnect that you work in ${cand.primaryCareer}, which is close to what I do.`;
-  else if (breakdown.cohort === 5) common = 'I saw on ChapConnect that we were in the same class.';
-  else if (breakdown.location === 10) common = `I saw on ChapConnect that you're in ${cand.location} too.`;
-
-  const body = [
-    `Hi ${candFirstName},`,
-    '',
-    `I'm ${seeker.name || 'a fellow Westlake grad'}${seekerClass}${about ? `, ${about}` : ''}. ${common}`,
-    '',
-    `I'd like to hear how you got from Westlake to where you are now. Do you have 15 minutes for a call sometime in the next couple of weeks?`,
-    '',
-    'Thanks,',
-    seeker.name || 'A fellow Chap',
-  ].join('\n');
-
-  return { subject, body };
-}
-
-/**
  * Fetch alumni candidates from mentors and user_profiles, then score and rank.
  */
 export async function findAlumniMatches(userProfile, options = {}) {
-  const { limit = 6, excludedIds = [] } = options;
+  // onProblem: called if other members couldn't be loaded, since the list then
+  // looks the same as there being none.
+  const { limit = 6, excludedIds = [], onProblem } = options;
   const seeker = extractAlumProfile(userProfile);
-  const selfName = (seeker.name || '').trim().toLowerCase();
-  const selfId = String(seeker.id || '');
+  // You, if your own row comes back. Someone else can have your name, so it
+  // takes the same class year too.
+  const isMe = (row) => [row.id, row.user_id].some((id) => id && [userProfile.id, userProfile.user_id].includes(id))
+    || (str(row.name).toLowerCase() === seeker.name.toLowerCase() && String(row.grad_year || '') === String(seeker.gradYear || ''));
 
   // 1. Fetch from user_profiles (other registered alumni) and mentors
   const [alumniRes, mentorsRes] = await Promise.all([
@@ -387,19 +388,20 @@ export async function findAlumniMatches(userProfile, options = {}) {
     ),
   ]);
 
+  if (alumniRes.error) onProblem?.(alumniRes.error);
+
   const candidates = [];
   const seenIds = new Set(excludedIds.map(String));
-  if (selfId) seenIds.add(selfId);
 
   // Parse registered alumni
   for (const row of alumniRes.data || []) {
     const candId = String(row.id || row.user_id || '');
-    const candName = (row.name || '').trim().toLowerCase();
-    if (candId && seenIds.has(candId)) continue;
-    if (selfName && candName === selfName) continue;
+    if (!candId || seenIds.has(candId) || isMe(row)) continue;
     seenIds.add(candId);
 
-    const extracted = extractAlumProfile(row);
+    let extracted;
+    // One damaged profile shouldn't empty everyone's list.
+    try { extracted = extractAlumProfile(row); } catch (e) { console.warn('[matching] skipped a profile', e?.message); continue; }
     candidates.push({
       ...extracted,
       raw: row,
@@ -410,9 +412,7 @@ export async function findAlumniMatches(userProfile, options = {}) {
   // Parse mentors table (1,150+ real Westlake alumni in main database)
   for (const row of mentorsRes.data || []) {
     const candId = `m-${row.id}`;
-    const candName = (row.name || '').trim().toLowerCase();
-    if (seenIds.has(candId)) continue;
-    if (selfName && candName === selfName) continue;
+    if (!row.id || seenIds.has(candId) || isMe({ ...row, id: null, grad_year: row.grad_year || seeker.gradYear })) continue;
     seenIds.add(candId);
 
     const extracted = extractAlumProfile({

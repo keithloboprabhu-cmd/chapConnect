@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The emails, ChapConnect</title>
+<link rel="stylesheet" href="kit/kit.css">
+<style>
+/* ?view=message|question|answer  ?theme=dark  ?text=1 (plain text)  ?phone=1 (only the phone frame)  ?fail=1 (the app's next send fails)
+
+   PHONE, 390 x 844, message.html WITH THIS SAMPLE MESSAGE ONLY. A longer message pushes the reply line below the screen,
+   so the two things David needs before replying (nobody checked it's Rick, and which address Rick will see) sit above it.
+   Worked out by wrapping the words in Georgia and SF at these sizes, not by looking at a real mail app.
+   the phone's mail app                      the email, inside the 546
+     status and back row        91             top padding                       20
+     sender, to, subject       124             headline, 1 x 32                  32
+     toolbar                    83             what they do now             4 + 24
+     left for the email        546             "What you and Rick share"   18 + 24
+                                               thread           8 + 12 dots + 5 + 22
+                                               not checked, your address   16 + 3 x 24, ends at 257
+                                               "Rick's message"            14 + 24
+                                               Rick's words  6 + 34 + 2 + 5 x 31 + 16 = 213
+                                               "Reply to this email..."          25, ends at 533
+   question.html: the reply line ends at 418, what happens to the answer at 542. answer.html: 599 and 675, so that one scrolls.
+   The page measures the real thing when it can and prints it beside the phone. */
+:root { --line:#8C8574; --m-bg:#fff; --m-ink:#1C1C1E; --m-soft:#5F5F66; --m-rule:#DCDCE0; --m-bar:#F4F4F6; --m-ghost:#DEDEE3; }
+.dark { --line:#8492B5; --m-bg:#1C1C1E; --m-ink:#F2F2F5; --m-soft:#B4B4BC; --m-rule:#3A3A3E; --m-bar:#28282B; --m-ghost:#45454A; }
+[hidden] { display:none !important; }
+body { background:var(--paper); }
+.wrap { max-width:1360px; margin:0 auto; padding:32px 24px 72px; }
+h1 { font-size:34px; } h2 { font-size:24px; } h3 { font-size:18px; }
+h2:focus, h3:focus, [data-status]:focus { outline:none; }
+.lead { margin-top:8px; max-width:62ch; color:var(--muted); }
+section { margin-top:56px; } section > .lead { margin-bottom:20px; }
+
+.bar { position:sticky; top:0; z-index:5; margin:24px -24px 0; padding:8px 24px; display:flex; flex-wrap:wrap; gap:4px 36px; background:var(--paper); border-block:1px solid var(--rule); }
+fieldset { border:0; margin:0; padding:0; min-width:0; } legend { padding:0; font-weight:650; font-size:15px; }
+.bar fieldset { display:flex; align-items:center; gap:4px 18px; } .bar legend { float:left; }
+.pick { display:inline-flex; align-items:center; gap:8px; min-height:44px; font-size:16px; cursor:pointer; }
+.pick input { width:18px; height:18px; margin:0; accent-color:var(--action-text); flex:none; }
+.say { min-height:24px; margin-top:10px; font-size:15px; color:var(--muted); }
+
+.pair { display:grid; grid-template-columns:390px 390px minmax(0,1fr); gap:40px; align-items:start; margin-top:24px; }
+.pair h2 { margin-bottom:14px; }
+.facts { margin:0; } .facts dt { font-size:15px; color:var(--faint); margin-top:14px; } .facts dt:first-child { margin-top:0; } .facts dd { margin:2px 0 0; overflow-wrap:anywhere; }
+
+/* A plain, unbranded mail app. Grey on purpose. */
+.mail { background:var(--m-bg); color:var(--m-ink); font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; line-height:1.3; }
+.edge { box-shadow:0 0 0 1px var(--line); border-radius:4px; overflow:hidden; }
+.row { position:relative; padding:12px 16px 13px 30px; border-bottom:1px solid var(--m-rule); } .row:last-child { border-bottom:0; }
+.row .top { display:flex; justify-content:space-between; gap:12px; font-size:17px; line-height:22px; } .row .top b { font-weight:650; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .row .top span { font-size:15px; color:var(--m-soft); flex:none; }
+.row .sub { font-size:16px; line-height:21px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.row .pre { font-size:15px; line-height:20px; color:var(--m-soft); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.row.new::before { content:''; position:absolute; left:11px; top:19px; width:9px; height:9px; border-radius:50%; background:var(--m-ink); }
+.ghost i { display:block; height:11px; margin:6px 0 9px; border-radius:3px; background:var(--m-ghost); }
+
+.phone { width:100%; max-width:390px; height:844px; display:flex; flex-direction:column; }
+.ph-top { flex:none; height:91px; padding:0 16px 10px; display:flex; flex-direction:column; justify-content:space-between; font-size:17px; } .ph-top span:first-child { padding:14px 12px 0; font-weight:600; font-size:16px; }
+.ph-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:auto; display:flex; flex-direction:column; } .ph-scroll:focus-visible, .scroller:focus-visible { outline-offset:-3px; }
+.head { flex:none; padding:12px 16px; border-bottom:1px solid var(--m-rule); } .head .who { display:flex; justify-content:space-between; gap:12px; font-size:16px; line-height:22px; } .head .who b { font-weight:650; } .head .who span { color:var(--m-soft); font-size:14px; flex:none; }
+.head .to { font-size:14px; line-height:19px; color:var(--m-soft); } .head .subj { margin-top:8px; font-size:20px; line-height:25px; font-weight:700; }
+.ph-note { flex:none; padding:10px 16px; background:var(--m-bar); border-top:1px solid var(--m-rule); font-size:15px; line-height:1.4; } .ph-note:empty { display:none; }
+.ph-foot { flex:none; height:83px; padding:4px 16px 0; background:var(--m-bar); border-top:1px solid var(--m-rule); text-align:center; }
+.ph-foot button { min-height:44px; padding:0 16px; border:0; background:none; font-size:16px; font-weight:600; text-decoration:underline; text-underline-offset:4px; }
+iframe { display:block; width:100%; border:0; flex:none; }
+pre { margin:0; padding:18px 16px 32px; font:16px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.scroller { overflow-x:auto; } .desk { display:grid; grid-template-columns:320px minmax(0,1fr); min-width:1000px; }
+.desk .list { border-right:1px solid var(--m-rule); } .desk .list .row { padding-left:28px; } .desk .row.on { background:var(--m-bar); } .desk .head { padding:18px 24px; } .desk pre { max-width:700px; padding:24px; }
+
+.two { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:40px; align-items:start; }
+label.lab { display:block; font-weight:650; margin-bottom:8px; }
+textarea { display:block; width:100%; min-height:132px; padding:12px 14px; resize:vertical; background:var(--surface); color:var(--ink); border:1.5px solid var(--line); border-radius:6px; }
+textarea[readonly] { background:var(--sunken); resize:none; }
+.err { color:var(--action-text); font-weight:600; margin-top:8px; }
+.how { margin-bottom:16px; } .how .pick { margin-right:20px; } .how legend { margin-bottom:2px; }
+.acts { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; margin-top:14px; }
+.small { font-size:15px; color:var(--muted); margin-top:10px; }
+.got { background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:20px 22px; } .got + .got, .got + h3, .who-sees { margin-top:22px; } .got + h3 { margin-bottom:12px; }
+#result h3[tabindex] { margin-bottom:12px; scroll-margin-top:calc(var(--bar, 0px) + 16px); }
+.got .hd { margin:0 0 16px; padding-bottom:14px; border-bottom:1px solid var(--rule); display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 14px; font-size:15px; } .hd dt { color:var(--faint); } .hd dd { margin:0; overflow-wrap:anywhere; }
+.said { font:400 20px/1.5 Georgia,serif; white-space:pre-wrap; overflow-wrap:anywhere; } .got p + p { margin-top:14px; } .quote { padding-top:14px; border-top:1px solid var(--rule); color:var(--muted); font-size:15px; }
+.who-sees dl { margin:10px 0 0; } .who-sees dt { font-weight:650; margin-top:12px; } .who-sees dd { margin:2px 0 0; color:var(--muted); }
+.code { width:100%; max-width:220px; min-height:48px; padding:0 14px; background:var(--surface); color:var(--ink); border:1.5px solid var(--line); border-radius:6px; } .codebox { margin-bottom:18px; }
+.failnext { margin-top:10px; padding-top:10px; border-top:1px solid var(--rule); }
+.states { display:grid; grid-template-columns:260px minmax(0,560px); gap:40px; align-items:start; } .states fieldset { display:grid; } .states legend { margin-bottom:6px; }
+.compose { min-height:340px; } .compose h3 { margin-bottom:14px; } .stat { font-weight:600; margin-bottom:14px; } .stat.bad { color:var(--action-text); } .mine { padding:12px 14px; background:var(--sunken); border-radius:4px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.btn[aria-disabled=true] { opacity:.75; cursor:default; }
+
+@media (max-width:1279px) { .pair { grid-template-columns:repeat(auto-fit,minmax(min(390px,100%),390px)); justify-content:start; } }
+@media (max-width:860px) { .two, .states { grid-template-columns:minmax(0,1fr); gap:28px; } .states fieldset { grid-template-columns:1fr 1fr; column-gap:16px; } .states legend { grid-column:1/-1; } }
+@media (max-width:639px) {
+  .wrap { padding:24px 16px 56px; } h1 { font-size:28px; } section { margin-top:44px; }
+  .bar { position:static; margin-inline:-16px; padding-inline:16px; } .bar fieldset { flex-wrap:wrap; } .bar legend { float:none; width:100%; margin-top:6px; }
+  .pair { gap:32px; } .bleed { margin-inline:-16px; width:auto; max-width:none; border-radius:0; }
+  .got { padding:18px 16px; }
+}
+/* ?phone=1 */
+.only { background:var(--m-bg); } .only .wrap { padding:0; max-width:none; } .only .wrap > :not(.pair), .only .pair > :not(.is-phone), .only .is-phone h2 { display:none !important; }
+.only .pair { display:block; margin:0; } .only .phone { margin:0 auto; max-width:390px; height:min(844px,100svh); } .only .edge { box-shadow:none; border-radius:0; }
+</style>
+</head>
+<body>
+<script src="kit/kit.js"></script>
+<p class="sr" role="status" id="live"></p>
+<main class="wrap">
+  <h1>The emails</h1>
+  <p class="lead">The three emails as people get them, and what happens when they reply. Nothing on this page sends email.</p>
+
+  <form class="bar" id="bar" aria-label="What to show">
+    <fieldset><legend>Email</legend>
+      <label class="pick"><input type="radio" name="view" value="message">Someone wrote to you</label>
+      <label class="pick"><input type="radio" name="view" value="question">A student’s question</label>
+      <label class="pick"><input type="radio" name="view" value="answer">Your question was answered</label>
+    </fieldset>
+    <fieldset><legend>Colors</legend>
+      <label class="pick"><input type="radio" name="theme" value="light">Light</label>
+      <label class="pick"><input type="radio" name="theme" value="dark">Dark</label>
+    </fieldset>
+    <fieldset><legend class="sr">Format</legend>
+      <label class="pick"><input type="checkbox" name="text">Plain text</label>
+      <label class="pick"><input type="checkbox" name="noimg">Images off</label>
+    </fieldset>
+  </form>
+  <p class="say" id="say"></p>
+
+  <div class="pair">
+    <div>
+      <h2>In the inbox</h2>
+      <div class="mail edge bleed" id="inbox"></div>
+    </div>
+    <div class="is-phone">
+      <h2>On a phone</h2>
+      <div class="mail edge phone bleed">
+        <div class="ph-top" aria-hidden="true"><span>12:14</span><span>Inbox</span></div>
+        <div class="ph-scroll" id="phscroll" tabindex="0" role="region" aria-label="The email on a phone">
+          <div class="head" id="phhead"></div>
+          <iframe id="phframe" title="The email at phone width"></iframe>
+          <pre id="phtext" hidden></pre>
+        </div>
+        <p class="ph-note" id="phnote"></p>
+        <div class="ph-foot"><button type="button" id="tapreply">Reply</button></div>
+      </div>
+    </div>
+    <div>
+      <h2>What it carries</h2>
+      <dl class="facts" id="facts"></dl>
+      <p class="small" id="fold"></p>
+    </div>
+  </div>
+
+  <section aria-labelledby="h-desk">
+    <h2 id="h-desk">On a desktop</h2>
+    <p class="lead" id="desknote">The same file in a reading pane. On a small screen, scroll it sideways.</p>
+    <div class="scroller edge" tabindex="0" role="region" aria-label="The email in a desktop reading pane">
+      <div class="mail desk">
+        <div class="list" id="desklist" aria-hidden="true"></div>
+        <div><div class="head" id="dkhead"></div>
+          <iframe id="dkframe" title="The email at desktop width"></iframe>
+          <pre id="dktext" hidden></pre></div>
+      </div>
+    </div>
+    <p class="say" id="dknote"></p>
+  </section>
+
+  <section aria-labelledby="h-reply">
+    <h2 id="h-reply" tabindex="-1">Try replying</h2>
+    <p class="lead" id="replylead"></p>
+    <div class="two">
+      <form id="replyform" novalidate>
+        <fieldset class="how" id="howbox"><legend>How David replies</legend>
+          <label class="pick"><input type="radio" name="how" value="mail" checked>From the mail app</label>
+          <label class="pick"><input type="radio" name="how" value="web">On the web</label>
+          <p class="small" id="hownote"></p>
+        </fieldset>
+        <label class="lab" for="reply" id="replylab"></label>
+        <textarea id="reply" aria-describedby="replyerr"></textarea>
+        <p class="err" id="replyerr" role="alert"></p>
+        <div class="acts"><button class="btn" type="submit">Send pretend reply</button></div>
+      </form>
+      <div id="result"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-app">
+    <h2 id="h-app">What the app says while a message goes out</h2>
+    <p class="lead">This is Rick’s side. Pick a state, or press Send in the first one.</p>
+    <div class="states">
+      <div>
+        <fieldset id="statepick"><legend>State</legend></fieldset>
+        <label class="pick failnext"><input type="checkbox" id="failnext">Make the next send fail</label>
+      </div>
+      <div class="got compose" id="compose"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+// Subjects and previews match emails/*.html. `h` is each file's computed height, used only if the browser won't let this page look inside the frame.
+const MAIL = {
+  message: { file: 'emails/message', from: 'Rick Salazar via ChapConnect', to: 'David Hutchins', relay: 'r-38j338j595jxbm9ey2yj@reply.chapconnect.example', h: [788, 761],
+    subject: 'Rick Salazar wrote to you on ChapConnect',
+    pre: 'David, it’s Rick Salazar, number 54. I’m a fire captain here in Lubbock, bad knee and all, and I just found out you live here too. Want to get coffee this week?',
+    lead: 'You’re David. Write back the way you would in your own mail app.', label: 'David’s reply to Rick', draft: 'Rick! Sure. Thursday at noon?' },
+  question: { file: 'emails/question', from: 'ChapConnect', to: 'Dr. Anjali Mehta', relay: 'q-5fx4ezjfx2ahtjc2fjd3@reply.chapconnect.example', h: [893, 815],
+    subject: 'A Westlake student has a question about Rice',
+    pre: 'I want to be a doctor and I’m thinking about Rice. What did you do in high school that actually helped?',
+    lead: 'You’re Anjali. A student asked, so this reply takes one more step before anyone can read it.', label: 'Anjali’s answer', draft: 'Band, honestly. It taught me to practice when I didn’t feel like it. I also volunteered at a clinic one summer, which is how I found out I liked the work.' },
+  answer: { file: 'emails/answer', from: 'David Hutchins via ChapConnect', to: 'Jordan Lee', relay: 'r-m4v7vghuhpb2ujh49z3p@reply.chapconnect.example', h: [1026, 867],
+    subject: 'David Hutchins answered your question',
+    pre: 'Add up what it would cost to buy everything you own again, and cover that. Ask for replacement cost, so you get enough for a new laptop and not what the old one was worth. Does your lease say how much liability you need?',
+    lead: 'You’re Jordan. Write back to David.', label: 'Jordan’s reply to David', draft: 'It says $100,000. Is that normal?' },
+};
+let view = MAIL[q.get('view')] ? q.get('view') : 'message', dark = Kit.dark, asText = q.get('text') === '1';
+if (q.get('phone') === '1') { document.body.classList.add('only'); $('tapreply').parentElement.innerHTML = ''; }
+
+/* ---------- the frames ---------- */
+const frames = [$('phframe'), $('dkframe')];
+const inside = f => { try { return f.contentDocument && f.contentDocument.querySelector('.cc-page') ? f.contentDocument : null; } catch { return null; } };
+const fileOf = () => MAIL[view].file + '.html';
+let textRun = 0;
+
+function paint(f) {
+  const d = inside(f);
+  if (!d) { // Opened straight from disk: the browser hides the frame from us, so ask for dark through the address instead.
+    const want = fileOf() + (dark ? '#dark' : ''); if (f.dataset.loaded === view && f.getAttribute('src') !== want) f.src = want; return;
+  }
+  d.documentElement.classList.toggle('dark', dark); d.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  // The computer's own dark setting shouldn't override the switch, in this preview only.
+  for (const s of d.styleSheets) for (const r of s.cssRules) if (r.media && /prefers-color-scheme/.test(r.media.mediaText)) r.media.mediaText = 'not all';
+}
+function size(f, i) {
+  const d = inside(f), t = d && d.querySelector('table.cc-page');
+  f.style.height = (t && t.offsetHeight ? Math.ceil(t.getBoundingClientRect().height) : MAIL[view].h[i]) + 'px';
+}
+const WHERE = { message: 'The line about David’s address comes before Rick’s message and', question: 'What happens to the answer', answer: 'What replying shows' };
+function fold() {
+  const d = inside(frames[0]), box = $('phscroll');
+  if (!d || asText || !box.clientHeight) { $('fold').textContent = ''; return; }
+  const end = sel => { const all = d.querySelectorAll(sel); return Math.round(all[all.length - 1].getBoundingClientRect().bottom + d.defaultView.scrollY); };
+  $('fold').textContent = `Measured here: this phone shows ${box.clientHeight - $('phhead').offsetHeight}px of the email before you scroll. “Reply to this email” ends at ${end('.cc-reply')}px. ${WHERE[view]} ends at ${end('.cc-reveal')}px. That’s for this sample. Longer words push down whatever comes after them.`;
+}
+const fit = () => { frames.forEach(size); fold(); document.documentElement.style.setProperty('--bar', getComputedStyle($('bar')).position === 'sticky' ? $('bar').offsetHeight + 'px' : '0px'); };
+frames.forEach((f, i) => f.addEventListener('load', () => {
+  f.dataset.loaded = view; paint(f); size(f, i); if (!i) fold();
+  const d = inside(f);
+  if (!d) { if (location.protocol === 'file:') notes[i].textContent = 'This page was opened straight from disk, so a link in the email goes to a dead address. Open it through the local server instead.'; return; }
+  d.addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); const t = opens(a); notes.forEach((n, j) => { n.textContent = j === i ? t : ''; }); tell(t); });
+}));
+addEventListener('resize', fit);
+// One live region for the whole page. What it says is also shown next to whatever was pressed.
+let telling;
+function tell(t) { clearTimeout(telling); $('live').textContent = ''; if (t) telling = setTimeout(() => { $('live').textContent = t; }, 60); }
+const say = t => { $('say').textContent = t; tell(t); };
+const notes = [$('phnote'), $('dknote')];
+// Some mail security scanners open every link, so no link does anything by itself.
+function opens(a) {
+  const page = new URL(a.href).pathname.split('/')[1];
+  return `Links are off in this preview. “${a.textContent}” ` + {
+    stop: 'opens a page with a “Stop emails” button. Nothing stops until it’s pressed.',
+    report: 'opens a page with a short form. Nothing is reported until it’s sent.',
+    m: 'opens a page where David signs in and writes back without showing an address.' + (document.body.classList.contains('only') ? '' : ' Under “Try replying”, pick “On the web” to see what Rick gets.'),
+    q: 'opens the question after Anjali signs in.',
+    a: 'opens a page where Jordan signs in and writes back. David gets the same thing as from an email reply.',
+  }[page];
+}
+
+/* ---------- inbox, headers, facts ---------- */
+const ghost = (a, b, c) => `<div class="row ghost" aria-hidden="true"><i style="width:${a}%"></i><i style="width:${b}%"></i><i style="width:${c}%"></i></div>`;
+const row = (m, on) => `<div class="row new ${on ? 'on' : ''}"><div class="top"><b>${esc(m.from)}</b><span>12:14 PM</span></div><div class="sub">${esc(m.subject)}</div><div class="pre">${esc(m.pre)}</div></div>`;
+const head = m => `<div class="who"><b>${esc(m.from)}</b><span>12:14 PM</span></div><div class="to">To: ${esc(m.to)}</div><div class="subj">${esc(m.subject)}</div>`;
+
+async function plain() {
+  const run = ++textRun, file = MAIL[view].file + '.txt'; let t;
+  try { const r = await fetch(file); if (!r.ok) throw 0; t = await r.text(); } catch { t = `This browser won’t read ${file} from here. Open that file on its own to see it.`; }
+  if (run === textRun) $('phtext').textContent = $('dktext').textContent = t;
+}
+function show(first) {
+  const m = MAIL[view]; if (location.protocol !== 'file:') notes.forEach(n => { n.textContent = ''; });
+  document.documentElement.classList.toggle('dark', dark);
+  $('inbox').innerHTML = ghost(44, 72, 88) + row(m) + ghost(36, 58, 80) + ghost(52, 66, 74);
+  $('desklist').innerHTML = row(m, true) + ghost(44, 72, 88) + ghost(36, 58, 80) + ghost(52, 66, 74);
+  $('phhead').innerHTML = $('dkhead').innerHTML = head(m);
+  $('facts').innerHTML = [['From', m.from], ['Subject', m.subject], ['Preview text after the subject', m.pre], ['A reply goes to', m.relay + ', an address made for this one conversation. Its code isn’t used in any link, so a web page can’t give it away.'], ['Images, tracking, attachments', 'None']].map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('');
+  frames.forEach(f => { f.hidden = asText; if (f.dataset.want !== view) { f.dataset.want = view; f.dataset.loaded = ''; f.src = fileOf(); } else paint(f); });
+  $('phtext').hidden = $('dktext').hidden = !asText; if (asText) plain();
+  $('phscroll').scrollTop = 0; fit();
+  if (!first) try { const p = new URLSearchParams(location.search); p.set('view', view); dark ? p.set('theme', 'dark') : p.delete('theme'); asText ? p.set('text', '1') : p.delete('text'); history.replaceState(null, '', '?' + p); } catch {}
+}
+const bar = $('bar'); bar.elements.view.value = view; bar.elements.theme.value = dark ? 'dark' : 'light'; bar.elements.text.checked = asText; bar.elements.noimg.checked = false;
+bar.addEventListener('submit', e => e.preventDefault());
+bar.addEventListener('change', e => {
+  say('');
+  if (e.target.name === 'noimg') { say(e.target.checked ? 'Nothing changes, because these emails have no images. The line and its dots are table cells.' : ''); return; }
+  const moved = e.target.name === 'view'; view = bar.elements.view.value; dark = bar.elements.theme.value === 'dark'; asText = bar.elements.text.checked;
+  show(); if (moved) resetReply();
+});
+
+/* ---------- the pretend reply ---------- */
+const hd = rows => `<dl class="hd">${rows.map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
+const sees = rows => `<div class="who-sees"><h3>Who sees what now</h3><dl>${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl></div>`;
+const BYLINE = 'Dr. Anjali Mehta, class of 2006, pediatrician at Texas Children’s';
+const RESULT = {
+  message: t => `<h3 tabindex="-1">What Rick gets</h3><div class="got">${hd([['From', 'David Hutchins via ChapConnect'], ['To', 'Rick Salazar'], ['Subject', 'David Hutchins wrote back'], ['Reply goes to', 'david@example.com']])}
+    <p class="said">${esc(t)}</p><p>David’s email address is david@example.com. Your reply goes straight to them, from your own address, and ChapConnect won’t see it.</p><p class="quote">You wrote: ${esc(MAIL.message.pre)}</p></div>
+    ${sees([['Rick', 'Sees David’s address, because David replied.'], ['David', 'Sees Rick’s address when Rick writes back. It’s also on Rick’s card in ChapConnect from now on.'], ['ChapConnect', 'Passed this reply along. The rest is between their two inboxes.']])}`,
+  web: t => `<h3 tabindex="-1">What Rick gets</h3><div class="got">${hd([['From', 'David Hutchins via ChapConnect'], ['To', 'Rick Salazar'], ['Subject', 'David Hutchins wrote back'], ['Reply goes to', 'A ChapConnect address for this conversation']])}
+    <p class="said">${esc(t)}</p><p>David wrote back on the web and didn’t share an email address. Reply to this email and David gets it. Your address isn’t shown either.</p><p class="quote">You wrote: ${esc(MAIL.message.pre)}</p></div>
+    ${sees([['Rick', 'Sees David’s name and words. Not David’s address.'], ['David', 'Doesn’t see Rick’s address.'], ['ChapConnect', 'Keeps passing their messages along.']])}`,
+  question: t => `<h3 tabindex="-1">What Anjali gets back</h3><div class="got">${hd([['From', 'ChapConnect'], ['To', 'Dr. Anjali Mehta'], ['Subject', 'Check your answer before it’s posted']])}
+    <p>This is how your answer will look on ChapConnect. Nothing is posted yet.</p><p class="said">${esc(t)}</p><p>${BYLINE}</p>
+    <div class="acts"><button type="button" class="linkbtn" data-do="open">Confirm, change or drop this answer</button></div></div>
+    ${sees([['The student', 'Sees nothing yet.'], ['Everyone else', 'Sees nothing yet.']])}`,
+  confirm: t => `<h3 tabindex="-1">The page that link opens</h3><div class="got">
+    <p>Nothing is posted until you press Post my answer. Every ChapConnect member can read it then.</p><p class="said">${esc(t)}</p><p>${BYLINE}</p><p><b>Check for a signature or phone number.</b></p>
+    <div class="acts"><button type="button" class="btn" data-do="post">Post my answer</button><button type="button" class="btn quiet" data-do="edit">Edit it first</button><button type="button" class="linkbtn" data-do="drop">Don’t post it</button></div></div>`,
+  edit: t => `<h3 tabindex="-1">Edit your answer</h3><div class="got">
+    <label class="lab" for="fix">Your answer</label><textarea id="fix" aria-describedby="fixerr">${esc(t)}</textarea><p class="err" id="fixerr" role="alert"></p><p>${BYLINE}</p>
+    <div class="acts"><button type="button" class="btn" data-do="postedit">Post my answer</button><button type="button" class="btn quiet" data-do="open">Cancel</button></div></div>`,
+  dropped: () => `<h3 tabindex="-1">Not posted</h3><div class="got"><p>No other member saw your answer.</p></div>`,
+  posted: t => `<h3 tabindex="-1">Posted on ChapConnect</h3><div class="got"><p>${esc(MAIL.question.pre)}</p><p class="small">Asked by a Westlake student</p><p class="said">${esc(t)}</p><p>${BYLINE}</p></div>
+    <h3>What the student gets</h3><div class="got">${hd([['From', 'ChapConnect'], ['Subject', 'Dr. Anjali Mehta answered your question']])}<p>Your question has an answer. Read it on ChapConnect, where every member can read it.</p><p>You can’t reply to this email.</p></div>
+    ${sees([['Every ChapConnect member', 'Can read the answer with Anjali’s name, class and job. Not Anjali’s address.'], ['The student', 'Sees the same thing every member does, and has no private way to write back.'], ['Anjali', 'Is never told who the student is.']])}`,
+  answer: t => `<h3 tabindex="-1">What David gets</h3><div class="got">${hd([['From', 'Jordan Lee via ChapConnect'], ['To', 'David Hutchins'], ['Subject', 'Jordan Lee wrote back about your answer'], ['Reply goes to', 'A ChapConnect address for this conversation']])}
+    <p>Jordan Lee, class of 2022, wrote back about your answer. ChapConnect hasn’t checked that this is really Jordan. Replying shows Jordan this address: david@example.com</p><p class="said">${esc(t.replace(/jordan@example\.com/gi, '[email address removed]'))}</p><p>Reply to this email and Jordan gets it.</p></div>
+    ${sees([['David', 'Sees Jordan’s name. Not Jordan’s address, until David writes back.'], ['Jordan', 'Doesn’t see David’s address yet. If David writes back, each of them sees the other’s.'], ['ChapConnect', 'Takes Jordan’s own address out before passing this on, including from quoted text and signatures.']])}`,
+};
+const NAME = { message: 'Rick', question: 'Anjali', answer: 'David' };
+function put(html, focus) {
+  $('result').innerHTML = html; if (!focus) return;
+  const h = $('result').querySelector('h3'), top = h.getBoundingClientRect().top; h.focus({ preventScroll: true });
+  if (top < 90 || top > innerHeight / 2) h.scrollIntoView({ block: 'start' }); // On a phone the result is below the form.
+}
+const byWeb = () => view === 'message' && $('replyform').elements.how.value === 'web';
+function showHow() { $('howbox').hidden = view !== 'message'; $('hownote').textContent = byWeb() ? 'The page “Reply on the web instead” opens, after David signs in. It never shows Rick an address.' : 'Rick sees david@example.com.'; }
+function resetReply() {
+  const m = MAIL[view]; $('replylead').textContent = m.lead + ' Nothing is emailed.'; $('replylab').textContent = m.label; $('reply').value = m.draft; $('replyform').elements.how.value = 'mail'; showHow(); clearErr(); hint();
+}
+function hint() {
+  put(`<p class="lead">Send it to see what ${NAME[view]} gets ${view === 'question' ? 'back' : 'and who can see whose address'}.</p>`);
+}
+const clearErr = () => { $('replyerr').textContent = ''; $('reply').removeAttribute('aria-invalid'); };
+$('reply').addEventListener('input', clearErr);
+$('replyform').addEventListener('submit', e => {
+  e.preventDefault(); const t = $('reply').value.trim();
+  if (!t) { $('replyerr').textContent = 'Write something first.'; $('reply').setAttribute('aria-invalid', 'true'); $('reply').focus(); return; }
+  clearErr(); answer = t; put(RESULT[byWeb() ? 'web' : view](t), true);
+});
+$('howbox').addEventListener('change', () => { showHow(); hint(); });
+// Anjali's preview: open it, then post, edit or drop it.
+let answer = '';
+$('result').addEventListener('click', e => {
+  const b = e.target.closest('[data-do]'); if (!b) return; const go = b.dataset.do;
+  if (go === 'postedit') {
+    const t = $('fix').value.trim();
+    if (!t) { $('fixerr').textContent = 'Write something first.'; $('fix').setAttribute('aria-invalid', 'true'); $('fix').focus(); return; }
+    answer = t;
+  }
+  put(RESULT[{ open: 'confirm', edit: 'edit', drop: 'dropped', post: 'posted', postedit: 'posted' }[go]](answer), true);
+});
+const tap = $('tapreply'); if (tap) tap.addEventListener('click', () => { $('h-reply').scrollIntoView({ block: 'center' }); $('reply').focus({ preventScroll: true }); });
+
+/* ---------- the app's own states ---------- */
+const STATES = [
+  ['writing', 'Writing'], ['code', 'Your address isn’t confirmed'], ['saving', 'Saving'], ['saved', 'Saved, not emailed yet'], ['emailed', 'Emailed'], ['delayed', 'Delivery delayed'], ['delivered', 'Delivered'], ['waiting', 'Waiting for a reply'], ['replied', 'David replied'], ['bounced', 'Bounced'], ['failed', 'Failed, draft kept'], ['demo', 'Demo copy of the app'],
+];
+const SAYS = {
+  code: 'Not sent yet. We emailed a code to rick@example.com. Enter it and your message goes.', delayed: 'David’s email isn’t accepting messages right now. We’re still trying.',
+  waiting: 'You wrote to David on December 3. You can write again once they reply.', replied: 'David replied on December 5. The reply is in your email. You can reach David at david@example.com.',
+  saved: 'Saved. We’re emailing David now.', emailed: 'We’ve emailed David. We’ll show here when it’s delivered.', delivered: 'Delivered to David’s email on December 3. We can’t tell whether they’ve read it.',
+  bounced: 'We couldn’t deliver your message. David’s email address isn’t working. Here’s what you wrote.', failed: 'Your message wasn’t sent. It’s still here. Try again.', demo: 'This is a demo. Nothing was emailed.',
+};
+let words = MAIL.message.pre, timer; $('failnext').checked = q.get('fail') === '1';
+$('statepick').insertAdjacentHTML('beforeend', STATES.map(([k, t]) => `<label class="pick"><input type="radio" name="state" value="${k}">${t}</label>`).join(''));
+$('statepick').addEventListener('change', e => state(e.target.value));
+function state(k, focus) {
+  // Keep what was typed before the box is redrawn.
+  const live = $('msg'); if (live && !live.readOnly) words = live.value;
+  clearTimeout(timer); document.querySelector(`#statepick [value=${k}]`).checked = true;
+  const edit = ['writing', 'code', 'failed'].includes(k), bad = k === 'failed' || k === 'bounced', box = edit || k === 'saving';
+  const text = k === 'writing' || k === 'code' ? words : words.trim() || MAIL.message.pre; // An empty message can't have been sent.
+  $('compose').innerHTML = `<h3>Message to David Hutchins</h3>
+    <p class="stat ${bad ? 'bad' : ''}" data-status tabindex="-1" ${SAYS[k] ? '' : 'hidden'}>${SAYS[k] || ''}</p>
+    ${k === 'code' ? '<div class="codebox"><label class="lab" for="code">Code from the email</label><input class="code" id="code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="codeerr"><p class="err" id="codeerr" role="alert"></p></div>' : ''}
+    ${box ? `<label class="lab" for="msg">Your message</label><textarea id="msg" aria-describedby="msgerr" ${edit ? '' : 'readonly'}>${esc(text)}</textarea><p class="err" id="msgerr" role="alert"></p>` : `<p class="mine">${esc(text)}</p>`}
+    ${box ? '<p class="small">We’ll email David for you. David won’t see your email address unless they reply, and you won’t see theirs until then.</p>' : ''}
+    <div class="acts">${box ? `<button type="button" class="btn" id="go" ${edit ? '' : 'aria-disabled="true"'}>${{ saving: 'Sending…', failed: 'Try again', code: 'Confirm and send' }[k] || 'Send'}</button>` : ''}${k === 'bounced' ? '<button type="button" class="btn quiet" id="copy">Copy</button>' : ''}<span class="small" id="appnote" style="margin:0"></span></div>`;
+  const go = $('go'), copy = $('copy');
+  const need = id => { const el = $(id), err = $(id + 'err'), ok = !!el.value.trim(); err.textContent = ok ? '' : id === 'code' ? 'Enter the code first.' : 'Write something first.'; ok ? el.removeAttribute('aria-invalid') : (el.setAttribute('aria-invalid', 'true'), el.focus()); return ok; };
+  for (const id of ['msg', 'code']) if ($(id)) $(id).addEventListener('input', () => { $(id + 'err').textContent = ''; $(id).removeAttribute('aria-invalid'); });
+  if (go && edit) go.addEventListener('click', () => {
+    if ((k === 'code' && !need('code')) || !need('msg')) return;
+    state('saving', true);
+    timer = setTimeout(() => { const fail = $('failnext').checked; $('failnext').checked = false; state(fail ? 'failed' : 'demo', true); }, 900);
+  });
+  const note = t => { $('appnote').textContent = t; tell(t); };
+  if (copy) copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(text); note('Copied.'); } catch { note('Your browser blocked copying. Select the text above instead.'); } });
+  tell(focus ? '' : SAYS[k] || '');
+  if (focus) (k === 'saving' ? go : $('compose').querySelector('[data-status]')).focus({ preventScroll: true });
+}
+
+show(true); resetReply(); state('writing');
+</script>
+</body>
+</html>

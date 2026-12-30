@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, ChapConnect</title>
+<link rel="stylesheet" href="kit/kit.css">
+<style>
+/* THE CROSSING. Scene and message are one drawing: the poster on top, a limestone slab cut from the same rock below it.
+
+   FOLD, 1440 x 900                          FOLD, 390 x 844
+   header                     150            header 94 + bottom bar 76          170
+   scene (takes what is left) 410            scene (takes what is left)         220
+   slab                       340            slab                               454
+     top padding       28                      top padding                18
+     name / why       120                      name, 2 lines at 22/25     50
+       (46 + job 26 + their line 48 = 120,     badge and job, 2 lines     44  (4 + 40)
+        why 3 x 28 = 84)                       why, 3 x 23                77  (8 + 69)
+     gap over the seam 26                      gap over the seam          22
+     label             26                      label                      26
+     message box       94  (3 lines)           message box               107  (takes the slack)
+     note or error     26                      note or error, 2 lines     42  (6 + 36)
+     bottom padding    20                      buttons 10 + 48 + 10       68
+     total            340                      total                     454
+   total 150 + 410 + 340 = 900                 total 94 + 220 + 454 + 76 = 844
+   Email button ends at 150 + 410 + 28 + 120 + 26 + 26 + 48 = 808.
+
+   Desktop, name on two lines: 72 + 26 + 48 = 146, so the slab is 366 and the scene 384. Still 900.
+   Desktop under 760 tall: their line is left out, slab 318. At 1366 x 650 the scene is 265 and the button ends at 641.
+   Phone, second person on: the "Back to" row adds 44 and the message box gives it up, 107 - 44 = 63, still 454.
+   Phone, their line: shown only when the message box keeps 80px with it there (see fit()). In the worst case above it is left out.
+   Phone with browser bars, 390 x 664: the scene gives way to 164 and the two buttons are sticky just above the bottom bar, so they
+   sit at 530 to 578 (664 - 76 - 10 - 48). The worst-case why ends at 94 + 164 + 18 + 50 + 44 + 77 = 447. For Priya the slab needs
+   18 + 30 + 24 + 54 + 48 + 62 + 24 + 68 = 328, and 170 + 164 + 328 = 662, so nothing scrolls. For longer people the page scrolls a little.
+   An error takes the note's place, so nothing moves when one appears. */
+:root { --stone:#EEE7DA; --hair:#827B6A; --chrome:170px; }
+.dark { --stone:#1B2A55; --hair:#8492B5; }
+[hidden] { display:none !important; }
+
+.crossing { display:grid; grid-template-rows:minmax(164px,1fr) auto; min-height:min(calc(100svh - var(--chrome)), 780px); overflow:hidden; overflow:clip; } /* clip, because hidden would stop the sticky buttons */
+.scene { position:relative; min-width:0; background:#F6E9CC; overflow:hidden; }
+.scene > svg { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.dark .scene { background:#C9BEA6; } .dark .scene > svg, .dark .bloom { filter:brightness(.82) saturate(.92); }
+
+/* What stands in the scene. Positions come from the art's own coordinates, type stays at CSS size.
+   The art does not flip with the theme, so these pairs are fixed: navy on paper, or paper on navy. */
+.stand { position:absolute; transform:translate(-50%,-100%); }
+.stand > div { display:flex; flex-direction:column; align-items:center; transform-origin:50% 100%; }
+.plate { display:block; width:max-content; max-width:92px; padding:3px 7px; border:2px solid #102047; border-radius:4px; background:#F4EEE1; color:#102047; font:700 12.5px/1.2 var(--body); text-align:center; text-wrap:balance; overflow-wrap:break-word; }
+.mid .plate { max-width:118px; }
+.post { display:block; width:3px; height:var(--post); background:#102047; }
+.mid .post { width:46%; background:none; border:solid #102047; border-width:0 3px; }
+.only .plate { max-width:none; padding:5px 14px 6px; background:#102047; color:#F4EEE1; border-color:#F4EEE1; outline:2px solid #102047; font:800 20px/1.15 var(--head); }
+.mark .face { border:3px solid #F4EEE1; box-sizing:content-box; }
+.mark .plate { margin-top:-7px; padding:1px 6px; font:700 12.5px/1.2 var(--head); }
+
+.slab { position:relative; z-index:1; min-width:0; background:var(--stone); }
+.rock { position:absolute; left:0; bottom:0; width:100%; overflow:visible; pointer-events:none; }
+.in { position:relative; display:flex; flex-direction:column; min-height:min(454px, calc(100svh - var(--chrome) - 164px)); padding:18px 16px 0; }
+h1 { font-size:26px; line-height:30px; overflow-wrap:anywhere; } h1.long { font-size:22px; line-height:25px; } h1:focus, h2:focus { outline:none; }
+.job { margin-top:4px; font-size:14.5px; line-height:20px; color:var(--muted); } .job .year { margin-right:7px; line-height:1.35; color:var(--ink); }
+.line { margin-top:6px; font-size:15px; line-height:21px; color:var(--muted); text-wrap:pretty; }
+.why { margin-top:8px; font-size:16px; line-height:23px; text-wrap:pretty; }
+.say { flex:1; display:flex; flex-direction:column; margin-top:22px; min-width:0; }
+.write { flex:1; display:flex; flex-direction:column; }
+label { height:26px; font-size:14px; line-height:20px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+textarea { flex:1 1 0; min-height:62px; width:100%; resize:none; padding:9px 12px; font-size:16px; line-height:22px; color:var(--ink); background:var(--surface); border:1.5px solid var(--hair); border-radius:6px; }
+textarea[readonly] { background:var(--sunken); }
+.note, .err { margin-top:6px; font-size:13.5px; line-height:18px; color:var(--muted); } .err { color:var(--action-text); font-weight:650; } .err:empty { margin:0; }
+.done h2 { font-size:21px; line-height:26px; } .done p { margin-top:6px; font-size:15.5px; line-height:22px; }
+.done .sent { margin-top:10px; line-height:22px; padding-left:12px; border-left:3px solid var(--red); max-height:55px; overflow:auto; color:var(--muted); font-size:15px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.act { display:flex; flex-direction:column; margin-top:10px; }
+.go { display:flex; gap:10px; } .go .btn { flex:1 1 auto; min-width:0; padding:0 14px; text-decoration:none; white-space:nowrap; } #send { overflow:hidden; text-overflow:ellipsis; } .go .quiet { border-color:var(--hair); }
+.btn[aria-disabled=true] { cursor:default; background:var(--sunken); color:var(--muted); border-color:var(--rule-strong); }
+.last { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:44px; font-size:13.5px; line-height:18px; color:var(--muted); } .last .linkbtn { white-space:nowrap; font-size:14px; }
+.below { display:flex; justify-content:center; padding:10px 16px 14px; } .below a { display:inline-flex; align-items:center; }
+
+@media (max-width:639px) {
+  html { scroll-padding-bottom:150px; } /* keeps a focused field clear of the bar and the buttons */
+  .act { display:contents; } .go { position:sticky; bottom:76px; z-index:2; margin:0 -16px; padding:10px 16px; background:var(--stone); }
+}
+@media (min-width:640px) {
+  :root { --chrome:150px; } .crossing { min-height:min(calc(100svh - var(--chrome)), 960px); grid-template-rows:minmax(max(200px, 122px + 10.5vw),1fr) auto; } /* tall enough that both people stand whole on the rock */
+  .plate { max-width:170px; font-size:15px; padding:4px 10px; } .mid .plate { max-width:240px; }
+  .only .plate { font-size:28px; padding:6px 22px 8px; } .mark .plate { font-size:14.5px; padding:2px 8px; }
+  .in { width:min(680px,100% - 48px); margin:auto; min-height:420px; padding:28px 0 20px; }
+}
+@media (min-width:1000px) {
+  .in { width:min(1120px,100% - 80px); min-height:318px; display:grid; grid-template-columns:minmax(0,1fr) 460px; grid-template-rows:minmax(98px,auto) 1fr; column-gap:56px; row-gap:26px; }
+  .who, .why { align-self:center; margin:0; } .line { display:none; } h1 { font-size:40px; line-height:46px; } h1.long { font-size:32px; line-height:36px; }
+  .job { margin-top:6px; font-size:16px; } .why { font-size:19px; line-height:28px; }
+  .say { margin:0; } textarea { min-height:94px; line-height:24px; padding:9px 13px; } .note, .err { font-size:14px; line-height:20px; }
+  .done h2 { font-size:24px; line-height:28px; }
+  /* "Back to" sits level with the message label, outside the flow, so the buttons stay put when it appears. */
+  .act { position:relative; margin:0; padding-top:26px; } .go .btn { flex:none; padding:0 1.35rem; }
+  .last { position:absolute; left:0; right:0; top:-18px; justify-content:flex-start; gap:16px; } .last > * { padding-top:12px; }
+}
+@media (min-width:1000px) and (min-height:760px) { .in { min-height:340px; grid-template-rows:minmax(120px,auto) 1fr; } .line { display:block; } }
+</style>
+</head>
+<body>
+<script src="kit/bird.js"></script><script src="kit/kit.js"></script><script src="kit/people.js"></script><script src="kit/art.js"></script>
+<script>Kit.shell('Home')</script>
+
+<main>
+  <section class="crossing" aria-labelledby="name">
+    <div class="scene" id="scene" aria-hidden="true"></div>
+    <div class="slab" id="slab">
+      <div class="in" id="in">
+        <div class="who"><h1 id="name" tabindex="-1"></h1><p class="job" id="job"></p><p class="line" id="line"></p><p class="sr" id="bridgeText"></p></div>
+        <p class="why" id="why"></p>
+        <div class="say" id="say">
+          <div class="write" id="write">
+            <label for="msg" id="msgLabel"></label>
+            <textarea id="msg" aria-describedby="note err"></textarea>
+            <p class="note" id="note"></p><p class="err" id="err" role="alert"></p>
+          </div>
+          <div class="done" id="done" hidden><h2 id="doneH" tabindex="-1"></h2><p id="doneP"></p><div class="sent" id="sent" role="group" aria-label="What you sent" tabindex="0"></div></div>
+        </div>
+        <div class="act">
+          <p class="last" id="last" hidden><span id="lastText"></span><button type="button" class="linkbtn" id="back"></button></p>
+          <div class="go"><button type="button" class="btn" id="send"></button><button type="button" class="btn quiet" id="next">Someone else</button><a class="btn quiet" id="find" href="#find" hidden>See everyone in Find</a></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <p class="below" id="below"><a class="linkbtn" href="#find">See everyone in Find</a></p>
+  <p class="sr" id="live" aria-live="polite"></p>
+</main>
+
+<script>
+/*pure*/
+// The Pennybacker, drawn where the poster has it (same numbers, same rust), but in halves so it can grow from both bluffs.
+function bridge() {
+  const archY = x => { const t = (x - 591) / 258; return (602 - 408 * t * (1 - t)).toFixed(1); };
+  const line = (d, c, w, cls) => `<path class="${cls}" pathLength="1" d="${d}" fill="none" stroke="${c}" stroke-width="${w}"/>`;
+  const both = (l, r, c, w, cls = 'grow') => line(l, c, w, cls) + line(r, c, w, cls);
+  const L = 'M591 602Q655.5 500 720 500h.5', R = 'M849 602Q784.5 500 720 500h-.5';
+  const deck = (y, c, w, cls) => both(`M494 ${y}H720.5`, `M946 ${y}H719.5`, c, w, cls);
+  let hang = ''; for (let x = 640; x <= 800; x += 10) hang += `<path d="M${x} ${archY(x)}V548" stroke="#4E2615" opacity=".85"/>`;
+  for (const x of [600, 610, 620, 820, 830, 840]) hang += `<path d="M${x} 548V${archY(x)}" stroke="#4E2615" stroke-width="2.4"/>`;
+  return both('M594 598Q657 494 720 494h.5', 'M846 598Q783 494 720 494h-.5', '#4E2615', 4.5) + `<g class="hang">${hang}</g>` + both(L, R, '#8A4527', 7)
+    + `<g transform="translate(0 -2.4)">${both(L, R, '#C2703F', 1.5)}</g>` + deck(550.5, '#4E2615', 8) + deck(548, '#8A4527', 3.2) + deck(544, '#F4EEE1', 1.2)
+    // Painted from your side to theirs once a message has really gone.
+    + `<g class="paint" style="display:none">${line('M494 543.5H946', '#F4EEE1', 6, 'run')}${line('M494 543.5H946', '#C8102E', 3.2, 'run')}</g>`;
+}
+// The slab: a broken top course that cuts into the meadow, small rubble either side, and one dressed stone that holds the words.
+// All in CSS pixels. rim = how far it rises into the scene; x0..x1 = the big stone; seam = the natural split above the message.
+function rock(W, H, rim, x0, x1, seam, dark) {
+  const c = dark ? { face: '#1B2A55', tint: ['#2B3C6E', '#24356A', '#304276'], shade: '#0A1230', seam: '#0F1A3B', lip: '#40548A', grass: '#4E6650' }
+    : { face: '#EEE7DA', tint: ['#E6DECE', '#DBD2C1', '#EEE7DA'], shade: '#A89F8F', seam: '#B9B0A1', lip: '#F8F3EA', grass: '#3E5638' };
+  let n = 11; const r = (a, b) => a + (b - a) * ((n = (n * 16807) % 2147483647) / 2147483647), f = v => v.toFixed(1);
+  const stone = (x, y, w, h, fill) => `<path d="M${f(x + r(.5, 3))} ${f(y + r(0, 1.2))}L${f(x + w - r(.5, 3))} ${f(y + r(0, 1.2))}L${f(x + w - r(0, 1.5))} ${f(y + h - r(0, 2))}L${f(x + r(0, 1.5))} ${f(y + h)}Z" fill="${fill}"/>`;
+  const small = W < 640, foot = rim + (small ? 6 : 14), T = H + rim;
+  let out = `<path d="M0 ${rim}H${W}V${T}H0Z" fill="${c.shade}"/>`, back = '', front = '', top = 0, run = 0, i = 0;
+  for (let x = -r(4, 40); x < W; i++) {
+    const w = small ? r(34, 78) : r(60, 170), g = Math.min(1, Math.abs((x + w / 2) / W - .5) * 2); // low over the lake, stepping up toward both bluffs
+    if (run-- <= 0) { top = rim * (.5 - 1.05 * g + r(-.22, .22)); run = Math.floor(r(0, 2)); }
+    back += `<path d="M${f(x)} ${f(top)}h${f(w)}V${foot}h${f(-w)}Z" fill="${c.shade}"/><path d="M${f(x)} ${f(top)}h${f(w)}" stroke="${c.grass}" stroke-width="${small ? 2.5 : 3.5}"/>`;
+    front += stone(x, top + (small ? 1.2 : 1.8), w - 1.5, foot - top - 3, c.tint[i % 3]); x += w;
+  }
+  out += back + front;
+  const rubble = (a, b) => { for (let y = foot; y < T; ) { const h = r(17, 31); let x = a - r(0, 50); while (x < b) { const w = r(46, 150); out += stone(x, y, Math.min(w, b - x) - 1.2, h - 1.3, c.tint[Math.floor(r(0, 2.99))]); x += w; } y += h; } };
+  if (x0 > 0) { rubble(0, x0 + 30); rubble(x1 - 30, W); }
+  // Its sides are bedded into the rubble in steps, like the bluffs, so it reads as rock and not as a panel.
+  const a = Math.max(x0, -4), b = Math.min(x1, W + 4), side = (x, out) => { const p = []; let y = foot + 1, v = x; while (y < T) { v = x0 > 0 ? x + out * r(-4, 58) : x; const to = Math.min(T, y + r(24, 62)); p.push([v + r(0, 2), y], [v, to]); y = to; } return p; };
+  const pts = p => p.map(q => f(q[0]) + ' ' + f(q[1])).join('L'), left = side(a, -1), right = side(b, 1), edge = [...left].reverse().concat(right);
+  out += `<path d="M${pts(edge)}Z" fill="${c.face}" stroke="${c.shade}" stroke-width="1.6" stroke-linejoin="round"/><path d="M${f(left[0][0] + 2)} ${foot + 2}H${f(right[0][0] - 2)}" stroke="${c.lip}" stroke-width="1.5"/>`;
+  let d = `M${a} ${f(seam + r(-2, 2))}`; for (let x = a; x < b; ) { x = Math.min(b, x + r(14, 60)); d += `L${f(x)} ${f(seam + r(-2.2, 2.2))}`; }
+  out += `<path d="${d}" fill="none" stroke="${c.seam}" stroke-width="1.6" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${c.lip}" stroke-width="1" transform="translate(0 1.8)"/>`;
+  // The meadow comes over the edge: the poster's own flowers, rooted in the cracks.
+  const bloom = (k, x, y, s) => `<use href="#h1-hlf-${k}" width="12" height="24" transform="translate(${f(x)} ${f(y)}) scale(${s}) translate(-6 -24)"/>`;
+  const low = foot - 1, spots = small ? [['bb', 9, low, 1.7], ['bb', 25, low, 1.35], ['pb', 41, low, 1.2], ['bb', W - 27, low, 1.4], ['bb', W - 10, low, 1.8]]
+    : [['bb', 26, low, 2.7], ['bb', 58, low, 2.1], ['pb', 92, low, 2.2], ['bb', 124, low, 2.5], ['bb', W - 150, low, 2.1], ['bb', W - 112, low, 2.6], ['pb', W - 74, low, 2.3], ['bb', W - 34, low, 2.8]];
+  if (x0 > 100) spots.push(['bb', x0 * .3, foot + 128, 2.2], ['bb', x0 * .52, foot + 128, 1.7], ['bb', W - x0 * .42, foot + 176, 2.1]);
+  return out + `<g class="bloom">${spots.map(s => bloom(...s)).join('')}</g>`;
+}
+// The crop, in art units. Shows both benches and the whole arch at any size; the meadow stays visible down to y 650, where the slab cuts in.
+function crop(W, H) {
+  const rim = W < 640 ? 14 : 20, s = Math.max(Math.min(W / 760, (H - rim) / 350), W / 1440), w = W / s, h = H / s;
+  return { s, rim, w, h, x: Math.min(1440 - w, Math.max(0, (w > 1190 ? 725 : 710) - w / 2)), y: 650 + rim / s - h };
+}
+// What each sign says, and how a screen reader hears it. A college the student is only looking at is not something they share,
+// and a town next door is not the same city. The real app should store this relation with the match instead of working it out here.
+function facts(me, p, call) {
+  const town = c => c.split(',')[0];
+  return p.shared.map(t => (me.looking || []).includes(t) ? { sign: `${t}, on your list`, theirs: `${call} went to ${t}, which is on your list` }
+    : town(me.city) === t && town(p.city) !== t ? { sign: `${t} area`, both: `the ${t} area` } : { sign: t, both: t });
+}
+// Would this message tell an adult who the student is? Catches the ordinary ways. The server has to check again.
+function reveals(text, name) {
+  const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), t = plain(text), words = t.split(/[^\p{L}]+/u);
+  const named = plain(name).split(/[\s-]+/).some(w => w.length > 3 ? t.includes(w) : w.length > 1 && words.includes(w)); // "Lee" must not trip on "sleep"
+  const digits = t.replace(/\b(19|20)\d\d\s?[-–]\s?(19|20)?\d\d\b/g, ''); // school years such as 2026-2027 are fine
+  return named || /@\w|https?:|www\.|\w\.(com|net|org|edu|gg)\b/.test(t) || /(\d(\)\s?|\s?\(|\s[-–]\s|[\s.\-–])?){7}/.test(digits);
+}
+/*end*/
+
+const $ = id => document.getElementById(id), esc = s => s.replace(/[&<>"]/g, m => `&#${m.charCodeAt(0)};`);
+const FAIL = new URLSearchParams(location.search).get('fail') === '1', FAILED = 'That didn’t send. Your message is still here.';
+const who = PEOPLE.viewers[Kit.as] ? Kit.as : 'chicago', me = PEOPLE.viewers[who], all = PEOPLE.intros[who], list = Kit.data === 'empty' ? all.slice(-1) : all;
+const bare = n => n.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.?\s+/, ''), short = p => bare(p.name).split(' ')[0],
+  call = p => me.student && bare(p.name) !== p.name ? `${p.name.split(' ')[0]} ${p.name.split(' ').pop()}` : short(p), yy = y => '’' + String(y).slice(-2);
+const state = list.map(p => ({ draft: p.first, status: 'open', err: '' })); // open, sending, sent. One per person, so drafts survive "Someone else".
+let at = 0;
+
+const scene = $('scene'), slab = $('slab');
+scene.innerHTML = HERO.svg({ bridge: false, between: `<g class="mine">${bridge()}</g>` });
+const art = scene.querySelector('svg'), over = document.createElement('div'); scene.append(over);
+slab.insertAdjacentHTML('afterbegin', '<svg class="rock" aria-hidden="true" focusable="false"></svg>'); const rockEl = slab.firstElementChild;
+
+function layout() {
+  const W = scene.clientWidth, H = scene.clientHeight; if (!W || !H) return;
+  const v = crop(W, H), small = W < 640; art.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+  over.querySelectorAll('.stand').forEach(e => { e.style.left = (e.dataset.x - v.x) * v.s + 'px'; e.style.top = (e.dataset.y - v.y) * v.s + 'px';
+    e.style.setProperty('--post', e.dataset.up ? (e.dataset.up === 'arch' ? 51 * v.s + (small ? (e.classList.contains('only') ? 8 : 33) : 24) : small ? 10 : 22) + 'px' : (small ? 7 : 10) + 'px'); });
+  const box = slab.getBoundingClientRect(), inn = $('in').getBoundingClientRect(), h = slab.clientHeight, side = inn.left - box.left - 28;
+  const seam = $('say').getBoundingClientRect().top - box.top - (W < 1000 ? 11 : 13) + v.rim;
+  rockEl.setAttribute('viewBox', `0 0 ${W} ${h + v.rim}`); rockEl.style.height = h + v.rim + 'px';
+  rockEl.innerHTML = rock(W, h, v.rim, side > 40 ? side : -4, side > 40 ? W - side : W + 4, seam, Kit.dark);
+}
+
+let anims = [];
+const move = (el, frames, delay, duration) => anims.push(el.animate(frames, { delay, duration, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' }));
+const DRAW = [{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }];
+function stop() { anims.forEach(a => a.cancel()); anims = []; } // cancelling shows the finished drawing, so a fast press never leaves a half bridge
+function cross() { // 0 to 400 arch and deck, to 740 what it carries, to 860 the other person
+  stop(); if (Kit.calm) return;
+  art.querySelectorAll('.grow').forEach(e => move(e, DRAW, 0, 400));
+  move(art.querySelector('.hang'), [{ opacity: 0 }, { opacity: 1 }], 220, 200);
+  over.querySelectorAll('.sign > div').forEach((e, i) => move(e, [{ transform: 'scaleY(0)', opacity: 0 }, { transform: 'none', opacity: 1 }], 380 + i * 70, 220));
+  move(over.querySelector('.them > div'), [{ transform: 'translateY(10px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 620, 240);
+}
+
+function people(p) {
+  const small = matchMedia('(max-width:639px)').matches, size = small ? 40 : 62, right = small ? 846 : 868, s = facts(me, p, call(p)).slice(0, 3);
+  const spots = s.length === 1 ? [[720, 'arch']] : s.length === 2 ? [[572, 'deck'], [right, 'deck']] : [[572, 'deck'], [720, 'arch'], [right, 'deck']];
+  const mark = (x, name, year, you) => `<div class="stand mark ${you ? 'you' : 'them'}" data-x="${x}" data-y="501"><div>${Kit.face(bare(name), size, you)}<span class="plate">${yy(year)}</span><i class="post"></i></div></div>`;
+  over.innerHTML = mark(392, me.name, me.year, true) + s.map((t, i) => `<div class="stand sign${spots[i][1] === 'arch' ? ' mid' : ''}${s.length === 1 ? ' only' : ''}" data-x="${spots[i][0]}" data-y="546" data-up="${spots[i][1]}"><div><span class="plate">${esc(t.sign)}</span><i class="post"></i></div></div>`).join('') + mark(1000, p.name, p.year);
+}
+
+let sayTimer; const announce = t => { clearTimeout(sayTimer); $('live').textContent = ''; sayTimer = setTimeout(() => { $('live').textContent = t; }, 80); };
+const and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const lastLine = () => list.length === 1 ? `${call(list[0])} is your only introduction so far.` : `${call(list[at])} is the last of your ${list.length} introductions.`;
+
+// The message, buttons and lines for whoever is showing.
+function paint() {
+  const p = list[at], st = state[at], f = call(p), sent = st.status === 'sent', busy = st.status === 'sending', end = at === list.length - 1;
+  $('write').hidden = sent; $('done').hidden = !sent;
+  if ($('msg').value !== st.draft) $('msg').value = st.draft;
+  $('msgLabel').textContent = st.draft === p.first ? `We drafted this for ${f}. Change anything.` : `Your ${me.student ? 'question for' : 'message to'} ${f}`;
+  $('note').hidden = !!st.err; $('msg').setAttribute('aria-invalid', !!st.err && st.err !== FAILED);
+  $('msg').readOnly = busy; if ($('err').textContent !== st.err) $('err').textContent = st.err;
+  $('doneH').textContent = `Sent to ${p.name}.`;
+  $('doneP').textContent = me.student ? `It’s on the Ask page, signed “a Westlake student”. If ${f} answers, everyone can read it there.` : `If ${f} replies, it will come to your own email.`;
+  $('sent').textContent = st.draft;
+  // aria-disabled rather than disabled, so the button keeps keyboard focus while it works. The handlers ignore presses.
+  $('send').hidden = sent; $('send').textContent = busy ? 'Sending' : (me.student ? 'Ask ' : 'Email ') + f; $('send').setAttribute('aria-disabled', busy);
+  $('next').hidden = list.length === 1; $('next').textContent = end ? 'That’s everyone' : 'Someone else'; $('next').setAttribute('aria-disabled', end || busy);
+  $('find').hidden = list.length > 1; $('below').hidden = list.length === 1;
+  $('last').hidden = !at && !end; $('lastText').textContent = end ? lastLine() : `Introduction ${at + 1} of ${list.length}`;
+  $('back').hidden = !at; $('back').setAttribute('aria-disabled', busy); $('back').textContent = at ? `Back to ${call(list[at - 1])}` : '';
+  art.querySelector('.paint').style.display = sent ? '' : 'none';
+}
+function show() {
+  const p = list[at];
+  $('name').textContent = p.name; $('name').classList.toggle('long', p.name.length > 20);
+  $('job').innerHTML = `<span aria-hidden="true">${Kit.year(p.year)}</span><span class="sr">Class of ${p.year}. </span>${esc([p.now, p.now.includes(p.city.split(',')[0]) ? '' : p.city].filter(Boolean).join('. '))}`;
+  const all = facts(me, p, call(p)), both = all.filter(x => x.both).map(x => x.both), theirs = all.filter(x => x.theirs).map(x => x.theirs);
+  $('bridgeText').textContent = [both.length ? `What you and ${call(p)} share: ${and(both)}.` : '', ...theirs.map(x => x + '.')].filter(Boolean).join(' ');
+  $('line').textContent = `“${p.line}”`;
+  $('why').textContent = p.why;
+  $('note').textContent = me.student ? `Goes on the Ask page as “a Westlake student”, not your name.` : `${short(p)} won’t see your email address unless they reply.`;
+  people(p); paint(); fit(); $('msg').scrollTop = 0; layout(); cross();
+}
+// Below 1000px their own line shows only if the message box still has room for three lines of writing.
+function fit() { $('line').hidden = false; $('line').hidden = innerWidth < 1000 && !$('write').hidden && $('msg').clientHeight < 80; }
+function go(i) {
+  at = i; show(); const p = list[at];
+  announce(`Now showing ${p.name}, class of ${p.year}. ${p.why}${at === list.length - 1 ? ' ' + lastLine() : ''}`);
+}
+
+$('next').onclick = () => {
+  if (state[at].status === 'sending') return;
+  if (at === list.length - 1) return announce(lastLine()); // the end is the end; going back is its own button
+  go(at + 1);
+};
+$('back').onclick = () => { if (state[at].status === 'sending' || !at) return; go(at - 1); if (!at) $('name').focus({ preventScroll: true }); }; // the button is gone at the first person
+$('msg').oninput = () => { const st = state[at]; st.draft = $('msg').value; if (st.err !== FAILED) st.err = ''; paint(); };
+$('send').onclick = () => {
+  const i = at, st = state[i]; if (st.status !== 'open') return;
+  const stop1 = !st.draft.trim() ? 'Write something first.' : me.student && reveals(st.draft, me.name) ? 'Take out your name and any email, phone number or username. Then send.' : '';
+  $('err').textContent = ''; // so the same error is announced again
+  if (stop1) { st.err = stop1; paint(); $('msg').focus(); return; }
+  st.err = ''; st.status = 'sending'; paint(); announce('Sending');
+  setTimeout(() => { // the pretend request. "Someone else" waits for it, so i is still the person on screen
+    if (FAIL) { st.status = 'open'; st.err = FAILED; clearTimeout(sayTimer); $('live').textContent = ''; paint(); return; }
+    st.status = 'sent'; paint(); layout(); $('doneH').focus({ preventScroll: true });
+    announce($('doneP').textContent);
+    if (!Kit.calm) art.querySelectorAll('.run').forEach(e => move(e, DRAW, 0, 500));
+  }, 700);
+};
+
+show();
+new ResizeObserver(layout).observe(scene); new ResizeObserver(layout).observe(slab);
+matchMedia('(max-width:639px)').addEventListener('change', () => { stop(); people(list[at]); layout(); });
+const refit = () => { fit(); layout(); }; addEventListener('resize', refit); document.fonts.ready.then(refit);
+</script>
+</body>
+</html>

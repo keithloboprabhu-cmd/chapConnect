@@ -80,21 +80,3 @@ export function parseSmartQuery(query, candidates = []) {
   const rest = text.split(/\s+/).filter(w => w && !STOP.has(w)).join(' ');
   return { filters, chips, rest };
 }
-
-/** Does an alum pass every parsed filter? */
-export function matchesSmart(c, filters, rest) {
-  if (filters.gradYear && String(c.gradYear) !== String(filters.gradYear)) return false;
-  if (filters.company) {
-    const co = filters.company.toLowerCase();
-    if (![c.company, ...(c.pastCompanies || [])].some(x => String(x || '').toLowerCase() === co)) return false;
-  }
-  if (filters.college && !(c.schools || []).some(s => (canonicalSchool(s) || s) === filters.college)) return false;
-  if (filters.metro && c.metro !== filters.metro) return false;
-  if (filters.location && c.location !== filters.location) return false;
-  if (filters.industry && c.industry !== filters.industry) return false;
-  if (rest) {
-    const hay = [c.name, c.primaryCareer, c.company, ...(c.schools || []), c.primaryMajor, c.location, ...(c.jobs || []).map(j => `${j.role} ${j.company}`)].join(' ').toLowerCase();
-    if (!rest.split(' ').every(w => hay.includes(w))) return false;
-  }
-  return true;
-}

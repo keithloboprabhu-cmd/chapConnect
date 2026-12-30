@@ -179,7 +179,7 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
     const why = college
       ? `${college} is on my list, so I wanted to ask about your time there.`
       : 'I found you on ChapConnect and wanted to ask about your path.';
-    return `Hi ${mentorFirstName},\n\nI'm ${studentFullName}, a Westlake student${classOf}. ${why}\n\nWould you have 15 minutes for a call, or a few lines over email? I'd like to hear how you got from Westlake to where you are now.\n\nThanks,\n${studentFullName}`;
+    return `Hi ${mentorFirstName},\n\nI'm a Westlake student${classOf}. ${why}\n\nWould you have 15 minutes for a call, or a few lines over email? I'd like to hear how you got from Westlake to where you are now.\n\nThank you!`;
   };
 
   const subjectText = getSubjectText();
@@ -268,7 +268,8 @@ export default function OutreachMessage({ matchData, userProfile, session }) {
         <SendMessageModal
           isOpen={showMessageModal}
           onClose={() => setShowMessageModal(false)}
-          recipient={mentor}
+          recipient={{ ...mentor, isRegisteredUser: false }}
+          asStudent={userProfile.flow_type === 'student'}
           currentUser={session || { user: { id: userProfile.user_id, email: userProfile.email, user_metadata: { full_name: userProfile.name } } }}
           defaultSubject={subjectText}
           defaultBody={bodyText}

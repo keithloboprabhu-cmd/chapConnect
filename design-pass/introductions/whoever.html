@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home, to whoever was there</title>
+<link rel="stylesheet" href="kit/kit.css">
+<!--
+  TO WHOEVER WAS THERE
+  Home is one sentence with blanks. A line under it says whether someone here fits. The note goes to that one
+  person by email, or it waits for the first person who joins and fits.
+
+  SWITCHES  ?as=twelfth|chicago|junior|alum1989|new  &data=full|empty  &theme=dark  &solo=1  &sample=1
+            &fail=1 (every save fails; 2: the first works and later ones fail, to see a failed report or take-down)
+            &mail=off  &waiting=1 (1 to 3; 3 shows the limit)  &view=email
+
+  HEIGHT ARITHMETIC. Every line height, the box and the question row are fixed, so the sums below are exact for the
+  number of lines given. How many lines a sentence takes is an estimate from the letter widths, taken on the long
+  side, and still has to be checked on screen. A blank is a real button, so it moves to the next line whole.
+
+  1440 x 900, header 150. The button has to end above 860.
+    18 top + sentence (52 a line) + fit row 60 (14 + 24 + 22) + label 36 (14 + 22)
+    + box 147 (4 + 5 x 24 + 20 padding + 3 border) + questions 72 (4 + 20 label + 4 + 44)
+    + button 58 (10 + 48; errors sit beside it, two lines at most, so they add nothing)   = 391 + sentence
+    The questions never take a second row: the three share one, and a long one breaks inside its button
+    (2 x 20 + 3 border = 43, under the 44 minimum).
+    State 1, Jordan, 4 lines (208):              150 + 599      = 749
+    State 1 after "The same years as me", 5:     150 + 651      = 801
+    State 2 adds the closest person, 58 (10 + 48; two lines of 22 fit inside it):
+      Sam, 3 lines (156):                        150 + 605      = 755
+      Jordan, 4 lines:                           150 + 657      = 807
+      5 lines:                                   150 + 709      = 859
+    State 5 adds one 48 row (44 + 4; its text may take two lines of 22): Jordan in state 2 = 855
+    Maya, 3 lines, and the public notice (8 + 2 x 21 = 50):
+                                                 150 + 597      = 747
+    Over 860: five lines plus a closest person plus a waiting row (907), or three waiting notes. Those scroll.
+
+  390 x 844, header 94, bottom bar 76, so 674 of room and the button has to end above 768.
+    art 64 + 10 + sentence (44 a line) + fit row 70 (8 + 22 + 2 x 20) + label 26 (4 + 22)
+    + box 115 (4 + 4 x 22 + 20 padding + 3 border) + error line 24 (4 + 20) + button 54 (6 + 48)
+                                                                                = 363 + sentence
+    State 1, Jordan, 5 lines (220):              94 + 583       = 677
+    6 lines (264):                               94 + 627       = 721
+    7 lines (308), a long typed activity:        94 + 671       = 765
+    State 2: the same sums, because the closest person comes after the button.
+    State 5 adds 84 (2 x 20 + 44): 5 lines                      = 761
+    Owen's row back to Sam's note is shorter: 64 here (20 + 44), 48 on a desktop.
+    Maya, 4 lines (176), public notice (6 + 5 x 20 = 106):      94 + 645 = 739
+    An error that needs two lines adds 20 while it shows: Maya 759, Jordan 697, 6 lines 741.
+    Over 768: 8 lines, or a waiting row with more than 5 lines or with a two-line error. Those scroll.
+    The questions, closest person and small print come after the button and scroll. With email off, the small print
+    comes first of those, because it says the note won't go out yet.
+-->
+<style>
+  [hidden] { display:none !important; }
+  body { background:var(--paper); }
+  .page { background:var(--paper); }
+  .art { height:64px; overflow:hidden; background:var(--sky); }
+  .art svg { display:block; width:100%; height:100%; }
+  .dark .art { background:#8C8573; } .dark .art svg { filter:brightness(.6) saturate(.85); }
+  .col { padding:10px 16px 28px; }
+
+  /* The sentence. */
+  .say { font:800 25px/44px var(--head); letter-spacing:-.01em; text-wrap:wrap; overflow-wrap:anywhere; margin:0; }
+  .say:focus { outline:none; }
+  .glue { white-space:nowrap; }
+  .blank { display:inline-block; max-width:calc(100% - .3em); min-height:44px; margin:0; padding:0; border:0; border-radius:4px; background:none; color:inherit; font:inherit; letter-spacing:inherit; text-align:left; white-space:normal; overflow-wrap:anywhere; vertical-align:baseline; }
+  .blank span { padding-right:.66em; text-decoration:underline; text-decoration-color:var(--action-text); text-decoration-thickness:.075em; text-underline-offset:.2em;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5L6 6l4.500-4.500' fill='none' stroke='%23C8102E' stroke-width='2.200'/%3E%3C/svg%3E") right 58%/.44em auto no-repeat; }
+  .dark .blank span { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5L6 6l4.500-4.500' fill='none' stroke='%23F2707F' stroke-width='2.200'/%3E%3C/svg%3E"); }
+  .blank:hover:not(:disabled), .blank[aria-expanded=true] { background:var(--sunken); }
+  .blank:disabled { cursor:default; } .blank:disabled span { padding-right:0; background:none; text-decoration:none; }
+
+  /* Who fits. */
+  .fit { display:flex; align-items:flex-start; gap:12px; min-height:62px; margin-top:8px; }
+  .who b { display:block; font-size:17px; line-height:22px; font-weight:700; }
+  .who span { display:block; font-size:15px; line-height:20px; color:var(--muted); }
+  .nobody { flex:none; width:44px; height:44px; border:2px dashed var(--rule-strong); border-radius:50%; }
+  .near { display:grid; grid-template-columns:44px 1fr; gap:10px 12px; align-items:center; margin-top:16px; }
+  .near p { font-size:15px; line-height:21px; } .near .btn { grid-column:1 / -1; }
+
+  /* The note. */
+  .lab { display:block; margin-top:4px; font-size:15px; line-height:22px; font-weight:650; }
+  .box { display:block; width:100%; height:111px; margin-top:4px; padding:10px 12px; resize:none; overflow:auto; font-size:16px; line-height:22px; color:var(--ink); background:var(--surface); border:1.5px solid var(--rule-strong); border-radius:6px; }
+  .box:focus-visible { outline-offset:0; } .box[aria-invalid=true] { border-color:var(--action-text); }
+  .public { margin-top:6px; font-size:14px; line-height:20px; color:var(--muted); }
+  .msg { min-height:20px; margin-top:4px; font-size:14px; line-height:20px; font-weight:650; color:var(--action-text); } .msg.ok { color:var(--ink); }
+  .go .btn { width:100%; margin-top:6px; }
+  .dark .btn:not(.quiet) { border-color:#F2707F; } /* red on navy is under 3:1 on a sheet, so the edge carries it */
+  .btn[aria-disabled=true], .linkbtn[aria-disabled=true] { cursor:default; } .btn[aria-disabled=true]:not(.quiet) { background:#8E0B21; }
+  .asks { margin-top:18px; } .asks p { font-size:14px; line-height:20px; color:var(--muted); }
+  .asks div { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+  .asks button { min-height:44px; padding:8px 12px; border:1.5px solid var(--rule-strong); border-radius:6px; background:transparent; font-size:14.5px; line-height:20px; font-weight:550; text-align:left; }
+  .asks button:hover { border-color:var(--ink); }
+  .small { margin-top:14px; font-size:14px; line-height:21px; color:var(--muted); }
+
+  /* A note already waiting. */
+  .wait p { font-size:15px; line-height:20px; } .wait .linkbtn, .back { font-size:15px; }
+
+  /* The result. */
+  .sheet { margin-top:14px; padding:22px 20px 20px; background:var(--surface); border:1.5px solid var(--rule-strong); border-radius:6px; overflow:hidden; }
+  .sheet h2 { font-size:24px; line-height:30px; } .sheet h2:focus { outline:none; }
+  .sheet p { margin-top:8px; font-size:16px; line-height:24px; max-width:60ch; }
+  .sheet .msg { font-size:14px; line-height:20px; margin-top:8px; }
+  .acts { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-top:12px; } .acts .btn { flex:1 1 auto; }
+
+  .thread { margin-top:24px; } .thread h3 { font-size:19px; line-height:26px; }
+  .thread .by { font-size:14px; line-height:20px; color:var(--muted); }
+  .thread .q { margin-top:4px; font-size:16px; line-height:24px; white-space:pre-line; overflow-wrap:anywhere; }
+  .answer { display:grid; grid-template-columns:44px 1fr auto; gap:0 12px; align-items:start; margin-top:16px; padding-top:16px; border-top:1.5px solid var(--rule); }
+  .answer p { font-size:16px; line-height:24px; } .answer .linkbtn { font-size:14px; margin-top:-10px; }
+  .answer .msg { grid-column:2 / -1; min-height:0; margin:0; font-size:14px; line-height:20px; } .answer .msg:focus { outline:none; }
+
+  /* Someone left you a note. */
+  .came h1 { margin-top:14px; font-size:29px; line-height:35px; } .came h1:focus, .came p:focus { outline:none; }
+  .came p { margin-top:12px; font-size:17px; line-height:26px; max-width:58ch; }
+  .came .acts { margin-top:20px; gap:6px 24px; } .came .msg { margin-top:10px; }
+  .passed { padding-bottom:8px; font-size:15px; line-height:22px; font-weight:650; } .passed:focus { outline:none; }
+
+  /* Changing a blank: a sheet on phones, a panel under the blank on wider screens. */
+  dialog { position:fixed; inset:auto 0 0; width:100%; max-width:none; max-height:88vh; margin:0; padding:18px 16px calc(16px + env(safe-area-inset-bottom)); overflow:auto; overscroll-behavior:contain; color:var(--ink); background:var(--surface); border:0 solid var(--rule-strong); border-top-width:1.5px; border-radius:10px 10px 0 0; }
+  dialog::backdrop { background:rgba(16,32,71,.45); }
+  dialog h2 { font-size:20px; line-height:26px; } fieldset { margin:8px 0 0; padding:0; border:0; }
+  .opt { display:flex; align-items:center; gap:12px; min-height:48px; font-size:16px; line-height:22px; cursor:pointer; }
+  .opt + .opt, .more + .opt { border-top:1px solid var(--rule); }
+  .opt input { flex:none; width:22px; height:22px; margin:0; accent-color:var(--action-text); }
+  .more { padding:0 0 10px 34px; } .more label { display:block; font-size:14px; line-height:20px; font-weight:650; }
+  .more input { width:100%; height:46px; margin-top:4px; padding:0 12px; font-size:16px; background:var(--paper); border:1.5px solid var(--rule-strong); border-radius:6px; }
+  .more .msg { min-height:0; } dialog .btn { width:100%; margin-top:12px; }
+
+  @media (min-width:640px) {
+    .art { height:120px; } .col { max-width:840px; margin:auto; padding:18px 40px 40px; }
+    .say { font-size:42px; line-height:52px; } .blank { min-height:52px; }
+    .fit { min-height:46px; margin-top:14px; } .who b { font-size:18px; line-height:24px; } .who span { line-height:22px; }
+    .near { grid-template-columns:44px 1fr auto; min-height:48px; margin-top:10px; } .near .btn { grid-column:auto; } .near p { line-height:22px; }
+    .lab { margin-top:14px; } .box { height:143px; line-height:24px; }
+    .asks { margin-top:4px; }
+    .public { margin-top:8px; line-height:21px; }
+    .go { display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:center; gap:16px; margin-top:10px; }
+    .go .btn { flex:none; width:auto; min-width:190px; margin:0; } .go .msg { min-height:0; margin:0; font-size:15px; }
+    .small { margin-top:10px; }
+    .wait .one { display:flex; align-items:center; gap:16px; margin-bottom:4px; } .wait .one p { line-height:22px; } .wait .linkbtn { flex:none; }
+    .sheet { margin-top:20px; padding:30px 32px 28px; } .sheet h2 { font-size:30px; line-height:38px; } .sheet p { font-size:17px; line-height:26px; }
+    .acts { margin-top:18px; } .acts .btn { flex:none; }
+    .came { padding-top:46px; } .came h1 { margin-top:18px; font-size:42px; line-height:50px; } .came p { margin-top:16px; font-size:18px; line-height:28px; }
+    dialog { inset:auto; width:380px; max-height:calc(100vh - 32px); padding:18px 20px 20px; border-width:1.5px; border-radius:8px; }
+    dialog::backdrop { background:rgba(16,32,71,.18); }
+  }
+  @media (min-width:1100px) {
+    .page { display:grid; grid-template-columns:minmax(0,760px) minmax(300px,480px); justify-content:space-between; column-gap:40px; max-width:1400px; margin:auto; padding:0 40px; }
+    .col { order:0; max-width:none; margin:0; padding:18px 0 40px; width:100%; }
+    .art { order:1; height:calc(100vh - 150px); min-height:560px; }
+    .asks div { flex-wrap:nowrap; } .asks button { padding:0 12px; text-wrap:balance; }
+  }
+
+  /* The email. Always white, whatever the app's theme. */
+  .mail { max-width:600px; margin:0 auto; padding:24px 0 48px; }
+  .mail > .aside { padding:0 20px 14px; font-size:15px; line-height:22px; }
+  .letter { padding:24px 20px 28px; background:#fff; color:#1C1C1C; font:400 16px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; color-scheme:light; }
+  .letter h1 { font:700 20px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; letter-spacing:0; }
+  .letter .from { margin-top:8px; padding-bottom:16px; border-bottom:1px solid #D9D9D9; font-size:14px; color:#555; }
+  .letter p { margin-top:16px; } .letter blockquote { margin:16px 0 0; padding:2px 0 2px 16px; border-left:3px solid #8A8A8A; }
+  .letter footer { margin-top:28px; padding-top:14px; border-top:1px solid #D9D9D9; font-size:13px; color:#555; } .letter footer a { color:#1C1C1C; }
+  .letter .msg { color:#A80D26; } .letter .msg.ok { color:#1C1C1C; }
+  .letter :focus-visible { outline-color:#C8102E; }
+  .reply { margin-top:20px; padding:18px 20px 20px; background:var(--surface); border:1.5px solid var(--rule-strong); }
+  .reply .lab { margin-top:0; } .reply .btn { margin-top:6px; } .reply h2 { font-size:22px; line-height:28px; } .reply h2:focus { outline:none; }
+  .reply h2 + p { margin-top:6px; }
+  @media (min-width:640px) { .mail { padding-top:40px; } .letter { padding:32px 36px 36px; } }
+
+  /* An iPhone with Safari's bars showing (about 664 tall): the button must end above 588. */
+  @media (max-width:639px) and (max-height:760px) {
+    .art { display:none; } .col { padding-top:4px; } .fit { margin-top:2px; } .lab { margin-top:0; } .box { height:88px; }
+  }
+</style>
+</head>
+<body>
+<script src="kit/bird.js"></script><script src="kit/kit.js"></script><script src="kit/people.js"></script><script src="kit/art.js"></script>
+
+<script id="fit-rules">
+/* ---------- 1. Who fits, and how it is said. No DOM in here, so it can be run on its own. ---------- */
+const Fit = (() => {
+  // Demo only: what the sample people did, where they live, and the college and job the student page needs.
+  const EXTRA = {
+    'Rick Salazar': [['Football'], 'Lubbock, TX', 'Texas Tech', 'Fire captain'],
+    'Priya Raman': [['Newspaper'], 'Chicago, IL', 'Northwestern', 'Audio producer'],
+    'Marcus Bell': [['Cross country'], 'Evanston, IL', 'Iowa', 'High school coach'],
+    'Anjali Mehta': [['Marching band'], 'Houston, TX', 'Rice', 'Pediatrician'],
+    'Tomás Rivera': [[], 'Marfa, TX', '', 'Rancher'],
+    'Helen Voss': [['Newspaper'], 'Madison, WI', 'Missouri', 'Copy chief'],
+    'Nora Whitfield': [[], 'Dripping Springs, TX', 'Texas A&M', 'Landscape architect'],
+    'Eli Brandt': [[], 'Portland, OR', '', 'Line cook'],
+    'Grace Okonkwo': [['Tennis'], 'Pittsburgh, PA', '', 'Bridge engineer'],
+    'Will Tarrant': [['Basketball'], 'Dallas, TX', '', 'Tax lawyer'],
+  };
+  const LINES = { 'David Hutchins': 'Insurance agent in Lubbock', 'Sam Ortiz': 'Architect in Austin', 'Jordan Lee': 'Editorial assistant in Chicago' };
+  const owen = { name: 'Owen Castillo', year: 1998, did: ['Tennis'], city: 'Austin, TX', college: '', job: 'Physical therapist', line: 'Physical therapist in Austin' };
+  const V = PEOPLE.viewers;
+  const everyone = [
+    ...PEOPLE.find.map(([name, year, line]) => { const [did, city, college, job] = EXTRA[name]; return { name, year, line, did, city, college, job }; }),
+    ...[V.alum1989, V.twelfth, V.chicago].map(p => ({ name: p.name, year: p.year, line: LINES[p.name], did: p.did, city: p.city, college: p.college, job: p.now.split(',')[0] })), owen];
+  const LATER = ['Priya Raman', 'Marcus Bell', 'Anjali Mehta', 'Owen Castillo', 'Jordan Lee'];
+  // Real build: only graduates who said they are 18 or over and are open to messages.
+  const here = (me, data, solo, leaveOut = []) => solo ? [] : everyone.filter(p => p.name !== me.name && !leaveOut.includes(p.name) && !(data === 'empty' && LATER.includes(p.name)));
+
+  const PHRASE = { 'newspaper': 'worked on the newspaper', 'cross country': 'ran cross country', 'tennis': 'played tennis', 'football': 'played football', 'basketball': 'played basketball', 'marching band': 'was in marching band' };
+  const MEDICINE = ['Doctor', 'Physician', 'Pediatrician', 'Surgeon', 'Nurse', 'Physician assistant', 'Pharmacist', 'Dentist'];
+  const STATES = 'Alabama AL,Alaska AK,Arizona AZ,Arkansas AR,California CA,Colorado CO,Connecticut CT,Delaware DE,District of Columbia DC,Florida FL,Georgia GA,Hawaii HI,Idaho ID,Illinois IL,Indiana IN,Iowa IA,Kansas KS,Kentucky KY,Louisiana LA,Maine ME,Maryland MD,Massachusetts MA,Michigan MI,Minnesota MN,Mississippi MS,Missouri MO,Montana MT,Nebraska NE,Nevada NV,New Hampshire NH,New Jersey NJ,New Mexico NM,New York NY,North Carolina NC,North Dakota ND,Ohio OH,Oklahoma OK,Oregon OR,Pennsylvania PA,Rhode Island RI,South Carolina SC,South Dakota SD,Tennessee TN,Texas TX,Utah UT,Vermont VT,Virginia VA,Washington WA,West Virginia WV,Wisconsin WI,Wyoming WY'.split(',').map(s => [s.slice(0, -3).toLowerCase(), s.slice(-2)]);
+
+  const clean = s => String(s || '').trim().replace(/\s+/g, ' ');
+  const same = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+  const has = (list, x) => list.some(y => same(x, y));
+  const near = (a, b) => Math.abs(a.year - b.year) <= 3;
+  const first = p => p.name.split(' ')[0];
+  const town = city => city.split(',')[0];
+  // "austin, texas", "Austin TX" and "Austin, TX" are one place. Anything without a state is not accepted.
+  const city = typed => {
+    const t = clean(typed).replace(/\bd\.\s?c\.?$/i, 'DC'), low = t.toLowerCase(); let name, state;
+    for (const [full, code] of [...STATES].sort((a, b) => b[0].length - a[0].length)) for (const end of [full, code.toLowerCase()]) {
+      const cut = low.length - end.length; if (!state && cut > 1 && low.endsWith(end) && /[\s,]/.test(low[cut - 1])) { state = code; name = t.slice(0, cut); } }
+    name = clean((name || '').replace(/[\s,]+$/, '')); if (!name) return null;
+    return name.replace(/(^|[\s-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase()) + ', ' + state;
+  };
+
+  // A question to the pool: { act, years: 'any'|'same', place }, null meaning "any". All of it has to be true.
+  const fits = (me, q, p) => (!q.act || has(p.did, q.act)) && (q.years === 'any' || near(me, p)) && (!q.place || same(p.city, q.place));
+  const closestYear = (me, list) => [...list].sort((a, b) => Math.abs(a.year - me.year) - Math.abs(b.year - me.year))[0] || null;
+  const match = (me, q, pool) => closestYear(me, pool.filter(p => fits(me, q, p)));
+  // The closest person: loosen one blank (years, then city, then activity), then two, then all three. Stop at the first that finds someone.
+  const LOOSE = [['years'], ['place'], ['act'], ['years', 'place'], ['years', 'act'], ['place', 'act'], ['years', 'place', 'act']];
+  const loosen = (me, q, pool) => { for (const ks of LOOSE) { const p = match(me, { ...q, ...Object.fromEntries(ks.map(k => [k, k === 'years' ? 'any' : null])) }, pool); if (p) return p; } return null; };
+  const sameNote = (a, b) => same(a.act, b.act) && a.years === b.years && same(a.place, b.place);
+  // "played soccer" and "Soccer" are one activity.
+  const activity = typed => clean(typed).replace(/^(played|ran|did|was in|was on|worked on)\s+(the\s+)?/i, '');
+  // Would this public question say who the student is? Whole words only. Real build: repeat this on the server, and
+  // decide what to do about names that are also ordinary words, like Will or Grace.
+  const word = (text, w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/[^\p{L}\p{N}]/gu, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+  const givesAway = (me, text) => [...me.name.split(' '), String(me.year)].some(w => word(text, w))
+    || new RegExp(`class\\s+of\\s+['‘’]?\\d{2}|['‘’]${String(me.year).slice(-2)}(?!\\d)`, 'i').test(text)
+    || /\S@\S+\.\S/.test(text) || /(^|[^\w])@\w{2,}/.test(text)
+    || /(?<!\d)(\+?1[\s.-]*)?(\(?\d{3}\)?[\s.-]*)?\d{3}[\s.-]?\d{4}(?!\d)/.test(text);
+  const gradFits = (q, p) => (q.college ? same(p.college, q.college) : !!p.college) && (!q.field || has(MEDICINE, p.job));
+  const grad = (q, pool) => pool.find(p => gradFits(q, p)) || null;
+
+  const did = act => act ? PHRASE[clean(act).toLowerCase()] || 'did ' + act : 'was';
+  const list = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const shared = (me, p) => p.did.find(a => has(me.did, a));
+  const say = {
+    act: q => did(q.act), years: q => q.years === 'same' ? 'the same years as me' : 'any year', place: q => q.place ? 'living in ' + town(q.place) : 'living anywhere',
+    college: q => q.college ? 'went to ' + q.college : 'went to any college', field: q => q.field ? 'works in medicine' : 'does any job',
+  };
+  // "the first Chap who played tennis and lives in Austin"
+  const firstWho = q => { const w = [q.act && did(q.act), q.years === 'same' && 'was there the same years as you', q.place && 'lives in ' + town(q.place)].filter(Boolean); return 'the first Chap who ' + (w.length ? list(w) : 'joins'); };
+  // "whoever played tennis, living in Austin,"
+  const whoever = q => { const w = [q.act ? did(q.act) : 'went to Westlake', q.years === 'same' && 'the same years as you', q.place && say.place(q)].filter(Boolean); return 'whoever ' + w.join(', ') + (w.length > 1 ? ',' : ''); };
+  const describe = (me, q, p) => { const act = q.act && has(p.did, q.act) ? q.act : shared(me, p) || p.did[0]; return `${p.name}, class of ${p.year}, ${act ? did(act) : 'went to Westlake'} and lives in ${town(p.city)}.`; };
+
+  // The ready-made first line only claims what is on the writer's own profile.
+  const opener = (me, q, to) => {
+    const hi = `I’m ${me.name}, class of ${me.year}. `;
+    if (to) { const a = shared(me, to); return hi + (a ? `I ${did(a)} at Westlake too` : 'I went to Westlake too') + (near(me, to) ? ', and we were there at the same time.' : '.'); }
+    const live = `I live in ${town(me.city)}${me.moved ? ' now' : ''}.`;
+    return hi + (q.act && has(me.did, q.act) ? `I ${did(q.act)} too, and ${live}` : live);
+  };
+  return { everyone, owen, here, match, loosen, grad, city, clean, same, has, sameNote, activity, givesAway, near, first, town, did, say, firstWho, whoever, describe, opener, shared };
+})();
+</script>
+
+<script>
+/* ---------- 2. The page ---------- */
+(() => {
+  const url = new URLSearchParams(location.search), on = k => url.get(k) === '1';
+  const solo = on('solo'), fail = url.get('fail'), mailOff = url.get('mail') === 'off';
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const node = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  let busy = false, saves = 0;
+  const save = () => new Promise((ok, no) => setTimeout(() => fail === '1' || (fail === '2' && ++saves > 1) ? no() : ok(), 700)); // stands in for the server's answer
+  // One button, one save. Nothing is confirmed until the save returns; a failure says so in `note` and leaves the button to press again.
+  async function attempt(b, wait, note, bad) {
+    if (busy) return false; busy = true; const was = b.innerHTML; b.textContent = wait; b.setAttribute('aria-disabled', 'true'); note.textContent = '';
+    let ok = true; try { await save(); } catch { ok = false; } busy = false; b.innerHTML = was; b.removeAttribute('aria-disabled');
+    if (!ok) { note.className = 'msg'; note.textContent = bad; } return ok;
+  }
+  const { first, town } = Fit;
+
+  if (url.get('view') === 'email') return email();
+  Kit.shell('Home');
+
+  /* People */
+  const V = PEOPLE.viewers, newcomer = Kit.as === 'new', student = Kit.as === 'junior';
+  const me = newcomer ? Fit.owen : { ...(V[Kit.as] || V.chicago), moved: !(Kit.as in V) || Kit.as === 'chicago' };
+  // Someone whose note is already in your email isn't offered again.
+  const pool = Fit.here(me, Kit.data, solo, newcomer ? ['Sam Ortiz'] : []);
+  const NOTES = {
+    'Jordan Lee': { rest: 'I moved here three weeks ago for an editorial job and don’t know anyone yet. Want to get a coffee?', asks: [['Want to get a coffee?', 'near'], ['What should I know about living here?', 'near'], ['Who else from Westlake is here?', 'near']] },
+    'Sam Ortiz': { rest: 'I’m rusty and need someone to hit with on Saturday mornings. Do you still play?', asks: [['Do you still play?', 'act'], ['Want to hit on a Saturday?', 'near act'], ['Where do you play now?', 'act']] },
+    'David Hutchins': { rest: 'I’d like to know who else from the team ended up out this way. Want to get lunch?', asks: [['Want to get lunch?', 'near'], ['Who else from the team is out here?', 'near act'], ['Which game do you still talk about?', 'act']] },
+    'Owen Castillo': { rest: 'I still play most weeks. Want to hit on a Saturday?' },
+    'Maya Patel': { rest: 'Did you have time for anything besides pre-med?', asks: [['Did you have time for anything besides pre-med?', ''], ['When did you know you wanted to do this?', ''], ['What would you do differently in high school?', '']] },
+  };
+  NOTES['Owen Castillo'].asks = NOTES['Sam Ortiz'].asks;
+  const mine = NOTES[me.name];
+  const start = () => student ? { college: 'Rice', field: 'medicine' } : { act: me.did[0] || null, years: 'any', place: me.city };
+
+  /* State */
+  const S = { q: start(), to: null, first: '', failed: false, editing: null, near: null,
+    waiting: [],  // notes not sent yet: { q, text, to, chosen }. `to` is only set while email is off.
+    sent: [],     // names already written to, so they aren't offered again
+    drafts: [] }; // unsaved writing, set aside while a waiting note is open
+  const wanted = student ? 0 : Math.min(3, Math.max(0, parseInt(url.get('waiting'), 10) || 0));
+  if (wanted) { // Demo: notes that really would still be waiting, because nobody here fits them.
+    const all = []; for (const place of [me.city, 'Austin, TX', 'Houston, TX', 'Dallas, TX']) for (const years of ['any', 'same']) for (const act of me.did) all.push({ act, years, place });
+    const key = q => JSON.stringify(q), seen = new Set();
+    S.waiting = all.filter(q => !Fit.match(me, q, pool) && !seen.has(key(q)) && seen.add(key(q))).slice(0, wanted).map(q => ({ q, text: Fit.opener(me, q) + ' ' + mine.rest }));
+  }
+
+  /* Markup, once */
+  const blank = k => `<button type="button" class="blank" data-k="${k}" aria-haspopup="dialog"><span></span></button>`;
+  const sentence = student
+    ? `Ask a Westlake grad who ${blank('college')} and <span class="glue">${blank('field')}.</span>`
+    : `To whoever ${blank('act')} at&nbsp;Westlake, <span class="glue">${blank('years')},</span> <span class="glue">${blank('place')}.</span>`;
+  document.body.insertAdjacentHTML('beforeend', `<main class="page">
+    <div class="art" id="art" aria-hidden="true"></div>
+    <div class="col">
+      <section class="came" id="came" aria-labelledby="cameHead" hidden></section>
+      <div class="wait" id="theirs" hidden><div class="one"><p>Sam Ortiz left you a note.</p><button type="button" class="linkbtn" id="seeIt">Go back to it</button></div></div>
+      <p class="passed" id="passed" tabindex="-1" hidden>OK. It will wait for someone else.</p>
+      <div id="home">
+        <div class="wait" id="wait"></div>
+        <h1 class="sr" id="head" tabindex="-1"></h1>
+        <div class="say" id="say" role="group" aria-label="${student ? 'Who you are asking' : 'Who your note is for'}">${sentence}</div>
+        <form id="form" novalidate>
+          <div class="fit" id="fit"></div>
+          <div id="closest"></div>
+          <label class="lab" for="box">${student ? 'Your question' : 'Your note'}</label>
+          <textarea class="box" id="box" aria-describedby="msg small"></textarea>
+          <div class="asks" id="asks" role="group" aria-labelledby="asksLab"><p id="asksLab">Add a question:</p><div></div></div>
+          ${student ? '<p class="public" id="public">This is signed “A Westlake student”. Your question and the answers are public to members, so leave out your name and anything that would tell people who you are.</p>' : ''}
+          <div class="go" id="go"><p class="msg" id="msg" role="alert"></p><button class="btn" id="send" type="submit"></button></div>
+          <p class="small" id="small"></p>
+        </form>
+        <div id="result"></div>
+      </div>
+    </div></main>
+    <dialog id="dlg" aria-labelledby="dlgHead"></dialog>
+    <div class="sr" id="live" role="status"></div>`);
+  const el = Object.fromEntries(['art', 'came', 'theirs', 'passed', 'home', 'wait', 'head', 'say', 'form', 'fit', 'closest', 'box', 'asks', 'go', 'msg', 'send', 'small', 'result', 'dlg', 'live'].map(id => [id, document.getElementById(id)]));
+  if (student) { el.small.hidden = true; el.box.setAttribute('aria-describedby', 'msg public'); }
+  const blanks = [...el.say.querySelectorAll('.blank')];
+  const tell = text => { el.live.textContent = ''; setTimeout(() => el.live.textContent = text, 60); };
+  const complain = (text = '', ok = false) => { el.msg.className = ok ? 'msg ok' : 'msg'; el.msg.textContent = text; };
+
+  /* The poster, and the order of things. Moving the nodes keeps tab order and reading order the same as the eye's. */
+  const wide = matchMedia('(min-width:1100px)'), desk = matchMedia('(min-width:640px)');
+  const poster = () => { el.art.innerHTML = HERO.svg({ viewBox: wide.matches ? '430 130 560 550' : '330 440 760 140' }); };
+  const arrange = () => { const had = document.activeElement;
+    if (desk.matches) { el.fit.after(el.closest); el.go.before(el.asks); const pub = $('#public'); if (pub) el.go.before(pub); el.go.after(el.small); }
+    else el.go.after(...(mailOff ? [el.small, el.closest, el.asks] : [el.closest, el.asks, el.small]));
+    if (had && had !== document.activeElement && el.form.contains(had)) had.focus({ preventScroll: true }); };
+  poster(); arrange(); wide.addEventListener('change', poster); desk.addEventListener('change', arrange);
+
+  /* Drawing */
+  const open = () => pool.filter(p => !S.sent.includes(p.name) && !S.waiting.some(w => w.to === p));
+  const target = () => S.to || (student ? null : Fit.match(me, S.q, open()));
+  const twin = () => !S.to && S.waiting.find(w => !w.to && w !== S.editing && Fit.sameNote(w.q, S.q));
+  const face = p => Kit.face(p.name, 44);
+  function sayIt() {
+    for (const b of blanks) { const k = b.dataset.k, text = Fit.say[k](S.q); b.firstElementChild.textContent = text;
+      b.setAttribute('aria-label', `${{ act: 'Activity', years: 'Years', place: 'City', college: 'College', field: 'Work' }[k]}: ${text}. Change`); }
+    el.say.hidden = !!S.to; el.head.className = S.to ? 'say' : 'sr';
+    el.head.textContent = S.to ? `To ${S.to.name}, class of ${S.to.year}.` : student ? `Ask a Westlake grad who ${Fit.say.college(S.q)} and ${Fit.say.field(S.q)}.` : `To whoever ${Fit.say.act(S.q)} at Westlake, ${Fit.say.years(S.q)}, ${Fit.say.place(S.q)}.`;
+  }
+  function fitLine() {
+    if (student) return Fit.grad(S.q, pool) ? [null, 'Someone here fits.', mailOff ? 'Email isn’t switched on yet. We’ll send them a link when it is.' : 'We’ll email them a link to your public question.']
+      : [null, 'Nobody here fits yet.', mailOff ? 'Any alum can answer on the Ask page now. Email isn’t switched on yet.' : 'Any alum can answer now, and we’ll also send it to the first one who fits.'];
+    const p = target(), wrote = Fit.match(me, S.q, pool);
+    if (S.to) return [p, p.name, p.line + '.'];
+    if (p) return [p, p.name + ' fits.', `Class of ${p.year}. ${p.line}.`];
+    if (twin()) return [null, 'Your note for this is waiting.', 'Change a blank to write to someone else.'];
+    return [null, wrote ? `You’ve already written to ${first(wrote)}.` : solo ? 'You’re the first one here.' : 'Nobody here fits yet.', `We’ll ${mailOff ? 'save' : 'email'} ${wrote ? 'this' : 'your'} note ${mailOff ? 'for' : 'to'} the ${wrote ? 'next' : 'first'} Chap who joins and fits.`];
+  }
+  function drawFit(fade) {
+    const [p, a, b] = fitLine(), someone = student && Fit.grad(S.q, pool);
+    const html = `${p ? face(p) : someone ? '' : '<span class="nobody" aria-hidden="true"></span>'}<p class="who"><b>${esc(a)}</b><span>${esc(b)}</span></p>`;
+    const near = !p && !student && Fit.loosen(me, S.q, open());
+    const swap = () => { el.fit.innerHTML = html; S.near = near; // changes with the button on screen, so a press mid-fade still means the name it shows
+      el.closest.innerHTML = S.to && S.editing && S.editing.to ? '' : S.to ? '<button type="button" class="linkbtn back" data-do="back">Back to whoever fits</button>'
+        : near ? `<div class="near">${face(near)}<p>${esc(Fit.describe(me, S.q, near))}</p><button type="button" class="btn quiet" data-do="direct">Write to ${esc(first(near))} now</button></div>` : ''; };
+    el.fit.getAnimations().forEach(x => x.cancel());
+    if (!fade || Kit.calm) return swap();
+    el.fit.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90 }).finished.then(() => { swap(); el.fit.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 90 });
+      const f = $('.face', el.fit); if (f) f.animate([{ transform: 'scale(.9)' }, { transform: 'none' }], { duration: 90, easing: 'ease-out' }); }, () => {});
+  }
+  function drawAsks() {
+    const place = S.to ? S.to.city : S.q.place, act = S.to ? Fit.shared(me, S.to) : S.q.act && Fit.has(me.did, S.q.act);
+    const good = { near: !!place && Fit.same(place, me.city), act: !!act };
+    let list = mine.asks.filter(([, needs]) => needs.split(' ').every(n => !n || good[n])).map(a => a[0]);
+    if (!list.length) list = ['Are you still in touch with anyone from Westlake?']; // "here" makes no sense to someone in another city
+    $('div', el.asks).innerHTML = list.map(t => `<button type="button" data-ask="${esc(t)}">${esc(t)}</button>`).join('');
+  }
+  function drawSend() {
+    const p = target(); if (busy) return;
+    el.send.textContent = S.failed ? 'Try again' : student ? 'Ask' : p && mailOff ? 'Save this note' : p ? 'Send to ' + first(p) : 'Leave this note';
+    if (student) return;
+    const who = p ? first(p) : 'Whoever gets it';
+    el.small.textContent = (p ? (mailOff ? `Email isn’t switched on yet. We’ll save this and send it to ${who} when it is. ` : `This goes to ${who} by email. `)
+      : (mailOff ? 'Email isn’t switched on yet, so nothing goes out until it is. ' : '') + 'Your note waits for up to a year, and you can take it back. ') + `${who} won’t see your email address unless they reply, and you won’t see theirs until then.`;
+  }
+  // The ready-made first line follows the sentence until someone edits it. What they wrote after it always stays.
+  function openWith() {
+    if (student) return; const line = Fit.opener(me, S.q, S.to), v = el.box.value;
+    if (!v || (S.first && v.startsWith(S.first))) el.box.value = line + v.slice(S.first && v ? S.first.length : 0);
+    S.first = line;
+  }
+  function drawWaiting() {
+    const rows = S.waiting.filter(w => w !== S.editing).map(w => `<div class="one"><p>Your note to ${w.to ? `${esc(first(w.to))} is saved, but not sent` : `${esc(Fit.whoever(w.q))} is still waiting`}.</p><button type="button" class="linkbtn" data-wait="${S.waiting.indexOf(w)}">Change it or take it back</button></div>`);
+    if (S.editing) rows.unshift(`<div class="one"><p>You’re changing a note that ${S.editing.to ? 'hasn’t been sent' : 'is still waiting'}.</p><button type="button" class="linkbtn" data-do="leave">Leave it as it was</button></div>`);
+    if (full()) rows.unshift(`<div class="one"><p><b>${LIMIT}</b></p></div>`);
+    el.wait.innerHTML = rows.join('');
+  }
+  const LIMIT = 'You have three notes waiting. Take one back to leave another.', full = () => S.waiting.filter(w => !w.to).length >= 3 && !S.editing; // three notes waiting for whoever fits
+  function draw(fade) { sayIt(); openWith(); drawFit(fade); drawAsks(); drawSend(); drawWaiting(); }
+
+  function openForm({ q = start(), to = null, text = '', editing = null } = {}) {
+    Object.assign(S, { q, to, editing, failed: false, first: '' });
+    el.box.value = ''; el.result.innerHTML = ''; el.form.hidden = false; el.wait.hidden = false; blanks.forEach(b => b.disabled = false);
+    complain(); el.box.removeAttribute('aria-invalid'); draw(); if (text) el.box.value = text;
+  }
+
+  // Unsaved writing is set aside when a waiting note is opened, and comes back afterwards.
+  function setAside() {
+    if (el.form.hidden || !el.box.value.trim() || onlyFirst()) return;
+    S.drafts = S.drafts.filter(d => !d.editing || d.editing !== S.editing); S.drafts.push({ q: { ...S.q }, to: S.to, text: el.box.value, editing: S.editing });
+  }
+  const resume = () => { openForm(S.drafts.pop()); el.head.focus({ preventScroll: true }); };
+  const another = () => S.drafts.length ? 'Back to the note you were writing' : 'Write another note';
+
+  /* The box */
+  const onlyFirst = () => el.box.value.trim() === S.first.trim();
+  el.box.addEventListener('focus', () => { if (S.first && !busy && onlyFirst()) setTimeout(() => { if (!onlyFirst()) return; el.box.value = S.first + '\n'; el.box.setSelectionRange(el.box.value.length, el.box.value.length); }); });
+  el.box.addEventListener('input', () => { if (el.box.getAttribute('aria-invalid')) { el.box.removeAttribute('aria-invalid'); complain(); } });
+  function add(text) {
+    const v = el.box.value; if (busy || v.includes(text)) return;
+    el.box.value = !v.trim() ? text : S.first && onlyFirst() ? S.first + '\n' + text : v + (/\s$/.test(v) ? '' : ' ') + text;
+    el.box.scrollTop = el.box.scrollHeight; el.box.removeAttribute('aria-invalid'); if (!S.failed) complain(); tell('Added: ' + text);
+  }
+
+  /* Sending */
+  el.form.addEventListener('submit', async e => {
+    e.preventDefault(); if (busy) return;
+    const p = target(), text = el.box.value.trim(), w = S.editing;
+    const wrong = !text || (S.first && onlyFirst()) ? (student ? 'Write your question first.' : 'Add a sentence or a question of your own first.')
+      : student && Fit.givesAway(me, text) ? 'Take out your name, class year and contact details. This question is public.' : '';
+    if (wrong) { complain(wrong); el.box.setAttribute('aria-invalid', 'true'); return el.box.focus(); }
+    const already = !student && !p && twin();
+    if (already) { complain('You already have a note waiting for this. Change that one, or change a blank.'); return $(`[data-wait="${S.waiting.indexOf(already)}"]`, el.wait).focus(); }
+    if (!student && !p && full()) { complain(LIMIT); return $('[data-wait]', el.wait).focus(); }
+    busy = true; S.failed = false; complain(); el.send.textContent = 'Saving...'; el.send.setAttribute('aria-disabled', 'true'); el.box.readOnly = true;
+    let saved = true; try { await save(); } catch { saved = false; }
+    busy = false; el.send.removeAttribute('aria-disabled'); el.box.readOnly = false;
+    if (!saved) { S.failed = true; drawSend(); return complain(`That didn’t save. Your ${student ? 'question' : 'note'} is still here.`); }
+    if (student) { S.asked = text; S.reported = false; return asked(true); }
+    const reuse = w && (w.to || !S.to); // writing to a chosen person leaves the waiting note alone
+    if (p && !mailOff) { if (reuse) S.waiting = S.waiting.filter(x => x !== w); S.sent.push(p.name); return sent(p); }
+    const kept = reuse ? w : {}, chosen = w && w.to ? w.chosen : !!S.to;
+    Object.assign(kept, { q: { ...S.q }, text, to: p, chosen }); if (!reuse) S.waiting.push(kept);
+    left(kept, true);
+  });
+
+  /* The result. The form becomes a sheet the same height, then the sheet folds down to its own. */
+  function sheet(html, { extra = '', fold = false } = {}) { // fold: only ever true after a confirmed save
+    const from = fold ? el.form.offsetHeight - 14 : 0; S.editing = null;
+    el.form.hidden = true; el.wait.hidden = true; blanks.forEach(b => b.disabled = true);
+    el.result.innerHTML = `<section class="sheet" aria-labelledby="done">${html}</section>${extra}`;
+    const s = $('.sheet', el.result), h = $('#done'); h.focus({ preventScroll: true });
+    if (el.head.getBoundingClientRect().top < 0 || el.say.getBoundingClientRect().top < 0) scrollTo(0, 0);
+    if (from && !Kit.calm) s.animate([{ height: from + 'px' }, { height: s.offsetHeight + 'px' }], { duration: 450, easing: getComputedStyle(document.documentElement).getPropertyValue('--out').trim() || 'ease-out' });
+  }
+  const alsoLeave = () => `<button type="button" class="btn quiet" data-do="again">${S.q.place ? `Leave a note for someone in ${esc(town(S.q.place))} too` : 'Leave a note for whoever fits too'}</button>`;
+  function sent(p) { // only once the mail service has accepted it
+    sheet(`<h2 id="done" tabindex="-1">Sent to ${esc(first(p))}’s email.</h2><p>Their reply will come to your own email.</p>
+      <div class="acts"><button type="button" class="btn quiet" data-do="new">${another()}</button>${S.to ? alsoLeave() : ''}</div>`, { fold: true });
+  }
+  // A note we're still holding: waiting for whoever fits, or written to one person while email is off.
+  function left(w, fresh) {
+    S.note = w; S.q = { ...w.q }; S.to = w.to || null; sayIt(); const n = w.to && esc(first(w.to));
+    sheet((n ? `<h2 id="done" tabindex="-1">Saved, but not sent.</h2><p>Email isn’t switched on yet, so ${n} hasn’t received this. We’ll send it when it is.</p>`
+      : `<h2 id="done" tabindex="-1">Your note is ${fresh ? 'saved' : 'still waiting'}.</h2><p>We’ll email it to ${esc(Fit.firstWho(w.q))}. If nobody fits within a year, we’ll delete it.</p>${mailOff ? '<p>Email isn’t switched on yet, so nothing goes out until it is.</p>' : ''}`)
+      + `<div class="acts"><button type="button" class="btn quiet" data-do="change">Change it</button><button type="button" class="btn quiet" data-do="ask-back">Take it back</button>${fresh && w.chosen ? alsoLeave() : ''}<button type="button" class="linkbtn" data-do="new">${another()}</button></div>`, { fold: fresh });
+  }
+  function asked(fresh) {
+    const text = S.asked, grad = Fit.grad(S.q, pool), reply = grad && grad.name === 'Anjali Mehta' && text.includes('time for anything besides pre-med');
+    sheet(`<h2 id="done" tabindex="-1">Your question is on the Ask page.</h2><p>Answers will show up there.</p>${mailOff ? '<p>Email isn’t switched on yet, so nobody has been told about it.</p>' : ''}
+      <div class="acts"><button type="button" class="btn quiet" data-do="new">Ask another question</button><button type="button" class="linkbtn" data-do="ask-back">Take this question down</button></div>`,
+      { fold: fresh, extra: Kit.data === 'full' && !solo ? `<article class="thread" aria-labelledby="threadHead"><h3 id="threadHead">On the Ask page</h3><p class="q">${esc(text)}</p><p class="by">A Westlake student</p>
+        ${reply ? `<div class="answer">${face(grad)}<p><b>Anjali Mehta, class of 2006, pediatrician:</b> Yes, but I had to pick one thing and protect it. Everything else could wait.</p>${S.reported ? '' : '<button type="button" class="linkbtn" data-do="report">Report<span class="sr"> this answer</span></button>'}<p class="msg ok" id="reportMsg" role="alert" tabindex="-1">${S.reported ? REPORTED : ''}</p></div>` : '<p class="by" style="margin-top:16px">No answers yet.</p>'}</article>` : '' });
+  }
+  const REPORTED = 'Reported. We’ll check this answer.';
+  // Deleting a note, or a student's public question.
+  async function takeBack(b) {
+    if (!await attempt(b, student ? 'Taking it down...' : 'Taking it back...', $('.msg', el.result), `That didn’t go through. Your ${student ? 'question is still on the Ask page' : S.note.to ? 'note is still saved' : 'note is still waiting'}. Try again.`)) return;
+    if (!student) { S.waiting = S.waiting.filter(w => w !== S.note); S.drafts = S.drafts.filter(d => d.editing !== S.note); }
+    resume(); complain(student ? 'Your question was taken down.' : 'Your note was taken back and deleted.', true);
+  }
+  const DO = {
+    direct() { if (!S.near) return; S.to = S.near; S.failed = false; complain(); draw(true); el.head.focus({ preventScroll: true }); if (el.head.getBoundingClientRect().top < 0) scrollTo(0, 0); },
+    back() { S.to = null; S.failed = false; complain(); draw(); const b = $('[data-do=direct]', el.closest); (b || el.head).focus(); },
+    new: resume,
+    again() { openForm({ q: S.q }); el.head.focus({ preventScroll: true }); },
+    leave: resume,
+    change() { openForm({ q: { ...S.note.q }, to: S.note.to, text: S.note.text, editing: S.note }); el.box.focus(); },
+    'ask-back'() { sheet(`<h2 id="done" tabindex="-1">Take this ${student ? 'question down' : 'note back'}?</h2><p>${student ? 'It will be deleted from the Ask page.' : 'It will be deleted.'}</p><p class="msg" role="alert"></p><div class="acts"><button type="button" class="btn" data-do="delete">Take it ${student ? 'down' : 'back'}</button><button type="button" class="btn quiet" data-do="keep">Keep it</button></div>`); },
+    delete: takeBack, keep() { if (student) asked(false); else left(S.note, false); },
+    async report(b) { const note = $('#reportMsg'); if (!await attempt(b, 'Reporting...', note, 'That report didn’t go through. Try again.')) return;
+      S.reported = true; b.remove(); note.className = 'msg ok'; note.textContent = REPORTED; note.focus(); },
+  };
+  el.home.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || busy) return;
+    if (b.dataset.k) openBlank(b); else if (b.dataset.ask) add(b.dataset.ask);
+    else if (b.dataset.wait) { setAside(); left(S.waiting[b.dataset.wait], false); } else if (b.dataset.do) DO[b.dataset.do](b);
+  });
+
+  /* Changing a blank */
+  const other = 'other', opts = list => list.map(a => [a, a]);
+  const BLANK = {
+    act: { title: 'What did they do at Westlake?', list: () => [...opts(me.did), ['', 'Anything'], [other, 'Something else']], typed: 'Activity, like Soccer or Theater', max: 28, error: 'Type an activity, or pick another answer.', read: Fit.activity },
+    years: { title: 'When were they there?', list: () => [['any', 'Any year'], ['same', 'The same years as me']] },
+    place: { title: 'Where do they live?', list: () => [[me.city, town(me.city)], ['', 'Anywhere'], [other, 'Another city']], typed: 'City and state', error: 'Type the city and the state, like Madison, WI.', read: Fit.city },
+    college: { title: 'Where did they go to college?', list: () => [...opts(me.looking), ['', 'Any college'], [other, 'Another college']], typed: 'College', error: 'Type a college, or pick another answer.', read: Fit.clean },
+    field: { title: 'What do they do now?', list: () => [['medicine', 'Works in medicine'], ['', 'Any job']] },
+  };
+  let from = null;
+  function openBlank(b) {
+    from = b; const k = b.dataset.k, B = BLANK[k], now = S.q[k] || '', list = B.list(), known = list.find(([v]) => v !== other && Fit.same(v, now)), pick = known ? known[0] : other;
+    el.dlg.innerHTML = `<form novalidate><h2 id="dlgHead">${B.title}</h2><fieldset aria-labelledby="dlgHead">${list.map(([v, t]) => `<label class="opt"><input type="radio" name="pick" value="${esc(v)}"${v === pick ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}
+      ${B.typed ? `<div class="more" hidden><label for="typed">${B.typed}</label><input id="typed" type="text" maxlength="${B.max || 40}" autocomplete="off" aria-describedby="typedMsg" value="${pick === other ? esc(now) : ''}"><p class="msg" id="typedMsg" role="alert"></p></div>` : ''}</fieldset><button class="btn" type="submit">Done</button></form>`;
+    more(); b.setAttribute('aria-expanded', 'true'); el.dlg.showModal(); put(); $('input:checked', el.dlg).focus();
+  }
+  const picked = () => $('input[name=pick]:checked', el.dlg).value;
+  const more = () => { const m = $('.more', el.dlg); if (m) m.hidden = picked() !== other; };
+  function put() {
+    if (!el.dlg.open || !from) return; const st = el.dlg.style; if (!desk.matches) { st.left = st.top = ''; return; }
+    const r = from.getBoundingClientRect(), h = el.dlg.offsetHeight;
+    st.left = Math.max(16, Math.min(r.left, innerWidth - 396)) + 'px'; st.top = Math.max(16, Math.min(r.bottom + 6, innerHeight - 16 - h)) + 'px';
+  }
+  addEventListener('resize', put);
+  el.dlg.addEventListener('change', e => { if (e.target.name === 'pick') { more(); put(); } });
+  el.dlg.addEventListener('click', e => { if (e.target !== el.dlg) return; const r = el.dlg.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) el.dlg.close(); }); // a tap outside cancels, like Escape
+  el.dlg.addEventListener('close', () => { if (from) { from.setAttribute('aria-expanded', 'false'); from.focus({ preventScroll: true }); from = null; } });
+  el.dlg.addEventListener('submit', e => {
+    e.preventDefault(); const k = from.dataset.k, B = BLANK[k]; let v = picked();
+    if (v === other) { const t = $('#typed', el.dlg); v = B.read(t.value); if (!v) { $('#typedMsg').textContent = B.error; t.setAttribute('aria-invalid', 'true'); put(); return t.focus(); } }
+    const changed = (S.q[k] || '') !== v; el.dlg.close(); if (!changed) return;
+    S.q = { ...S.q, [k]: v || null }; S.failed = false; complain(); draw(true); const [, a, b] = fitLine(); tell(a + ' ' + b);
+  });
+
+  /* Go */
+  openForm({ text: on('sample') ? (student ? mine.rest : Fit.opener(me, start()) + ' ' + mine.rest) : '' });
+
+  /* The newcomer who fits a waiting note. Their first Home. The note itself is only ever in their email. */
+  if (newcomer) {
+    const sam = Fit.everyone.find(p => p.name === 'Sam Ortiz'), quiet = (k, t) => `<button type="button" class="btn quiet" data-came="${k}">${t}</button>`;
+    el.came.innerHTML = `${Kit.face(sam.name, 56)}<h1 id="cameHead" tabindex="-1">Sam Ortiz left a note for you.</h1>
+      <p>Sam is class of 2009 and an architect in Austin. The note is for whoever played tennis at Westlake and lives in Austin. You put both on your profile.</p>
+      <p>${mailOff ? 'Email isn’t switched on yet, so we can’t send it to you. You’ll get it when it is.' : 'It’s in your email now. Reply there and it goes straight to Sam.'}</p>
+      <div id="cameDo"></div><p class="msg" id="cameMsg" role="alert"></p>`;
+    const note = $('#cameMsg'), acts = $('#cameDo'), show = home => { el.came.hidden = home; el.home.hidden = el.theirs.hidden = !home; };
+    const ready = () => { acts.innerHTML = `<div class="acts">${mailOff ? '' : quiet('resend', 'Send it to me again')}${quiet('own', 'Write a note of your own')}<button type="button" class="linkbtn" data-came="pass">This note isn’t for me</button></div>`; };
+    const CAME = {
+      async resend(b) { if (await attempt(b, 'Sending...', note, 'That didn’t send. Try again.')) { note.className = 'msg ok'; note.textContent = 'Sent again to your email.'; } },
+      own() { show(true); el.head.focus({ preventScroll: true }); scrollTo(0, 0); },
+      pass() { acts.innerHTML = `<p id="passAsk" tabindex="-1"><b>Pass this note on?</b> You won’t be able to get it back.</p><div class="acts"><button type="button" class="btn" data-came="gone">Pass it on</button>${quiet('keep', 'Keep it')}</div>`; $('#passAsk').focus(); },
+      keep() { ready(); $('[data-came=pass]', acts).focus(); },
+      async gone(b) { if (await attempt(b, 'Passing it on...', note, 'That didn’t save. The note is still yours. Try again.')) { show(true); el.theirs.hidden = true; el.passed.hidden = false; el.passed.focus(); } },
+    };
+    ready(); show(false);
+    el.came.addEventListener('click', e => { const b = e.target.closest('[data-came]'); if (!b || busy) return; note.textContent = ''; CAME[b.dataset.came](b); });
+    $('#seeIt').onclick = () => { if (busy) return; show(false); $('#cameHead').focus({ preventScroll: true }); scrollTo(0, 0); };
+    if (!Kit.calm) el.came.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
+  }
+
+  /* ---------- 3. The email. Shown on its own, because messages are never read inside the app.
+     This previews the words only. It isn't email code: no table layout, inline styles or plain-text part. The files to test in
+     mail apps are in emails/. In the real email both footer links open a page with a confirm button, because mail scanners open
+     every link and must not be able to pass a note on or stop someone's email. ---------- */
+  function email() {
+    const as = url.get('as');
+    const M = as === 'chicago' ? { by: 'Jordan Lee', to: 'Helen Voss', chosen: true, subject: 'Jordan Lee, class of 2022, wrote to you about the Westlake newspaper', why: 'Jordan chose to write to you because you both worked on the newspaper at Westlake.',
+        note: 'I’m Jordan Lee, class of 2022. I worked on the newspaper at Westlake too. I just started as an editorial assistant in Chicago. How did you get your first newsroom job?', reply: 'Jordan, I’m glad you wrote. It’s a long story. When can you talk?' }
+      : as === 'twelfth' || as === 'new' ? { by: 'Sam Ortiz', to: 'Owen Castillo', written: 'March 3', subject: 'Sam Ortiz, class of 2009, is looking for someone from Westlake tennis in Austin', why: 'Sam left this note for whoever played tennis at Westlake and lives in Austin. You put both on your profile.',
+        note: 'I’m Sam Ortiz, class of 2009. I played tennis too, and I live in Austin. I’m rusty and need someone to hit with on Saturday mornings. Do you still play?', reply: 'Sam, I do. This Saturday works for me.' }
+      : { by: 'Rick Salazar', to: 'David Hutchins', written: 'March 3', subject: 'Rick Salazar, class of 1989, is looking for someone from Westlake football in Lubbock', why: 'Rick left this note for whoever played football at Westlake and lives in Lubbock. You put both on your profile.',
+        note: 'I’m Rick Salazar, class of 1989. I played football too, and I live in Lubbock. I’m a fire captain here and I’d like to know who else from the team ended up out this way. Want to get lunch?', reply: 'Rick, that was me. I’m off Thursday. Lunch?' };
+    const by = M.by.split(' ')[0], to = M.to.split(' ')[0]; document.title = M.subject; document.body.style.background = 'var(--canvas)';
+    document.body.insertAdjacentHTML('beforeend', `<main class="mail"><p class="aside">Preview of the wording only. <a href="email.html" style="color:inherit">See the email files built for real mail apps</a>.</p>${mailOff ? '<p class="aside">Email isn’t switched on yet, so this hasn’t been sent. This is how it will look.</p>' : ''}
+      <article class="letter"><h1>${M.subject}</h1><p class="from">From ${M.by}, through ChapConnect<br>To ${M.to}${M.written ? `<br>Written ${M.written}` : ''}</p>
+        <p>${to},</p><p>${M.why}</p><blockquote>${M.note}</blockquote>
+        <p>Reply to this email and it goes straight to ${by}. You don’t need to log in.</p><p>${by} won’t see your email address unless you reply.</p>
+        <footer>${M.chosen ? `Not ${to}? <a href="#pass" data-done="Thanks. We won’t send you any more of ${by}’s notes.">Tell us</a> and we won’t send you any more of ${by}’s notes.` : 'Not you? <a href="#pass" data-done="Thanks. We’ll pass it on.">Tell us</a> and we’ll pass it on.'}
+          <a href="#stop" data-done="Done. You won’t get any more email from ChapConnect." data-bad="That didn’t save. You may still get email. Try again.">Stop all email from ChapConnect</a>.<p class="msg ok" role="status" id="foot"></p></footer></article>
+      <form class="reply" novalidate><label class="lab" for="reply">Preview: ${to}’s own email</label><textarea class="box" id="reply" aria-describedby="replyMsg">${M.reply}</textarea><p class="msg" id="replyMsg" role="alert"></p><button class="btn" type="submit">Reply</button></form></main>`);
+    const form = $('.reply'), box = $('#reply'), msg = $('#replyMsg'), btn = $('.btn', form);
+    $('footer').onclick = async e => { const a = e.target.closest('a'), foot = $('#foot'); if (!a) return; e.preventDefault(); if (busy) return;
+      if (await attempt(a, 'Saving...', foot, a.dataset.bad || 'That didn’t save. Try again.')) { foot.className = 'msg ok'; foot.textContent = a.dataset.done; } };
+    form.onsubmit = async e => { e.preventDefault(); if (busy) return; msg.textContent = ''; box.removeAttribute('aria-invalid');
+      if (!box.value.trim()) { msg.textContent = 'Write a reply first.'; box.setAttribute('aria-invalid', 'true'); return box.focus(); }
+      busy = true; btn.textContent = 'Sending...'; btn.setAttribute('aria-disabled', 'true'); let ok = true; try { await save(); } catch { ok = false; } busy = false; btn.removeAttribute('aria-disabled');
+      if (!ok || mailOff) { btn.textContent = 'Try again'; return msg.textContent = mailOff ? 'Email isn’t switched on yet, so this can’t be sent.' : 'That didn’t send. Your reply is still here.'; }
+      form.innerHTML = `<h2 tabindex="-1">Sent from ${to}’s own email.</h2><p>It goes straight to ${by}, who can answer from their own email.</p>`; $('h2', form).focus(); };
+  }
+})();
+</script>
+</body>
+</html>

@@ -10,8 +10,9 @@
 --   3. Deploy the app version that uses these functions.
 --   4. security_2_lockdown.sql, which turns the protections on.
 --
--- Nothing here was run against a real database when it was written. Run it on
--- a staging project first and work through the checks at the end.
+-- Tested on a local copy of Supabase's Postgres (see SECURITY.md), never on the
+-- real project. Run it on a staging project first and work through the checks
+-- at the end.
 --
 -- Identity. Every visitor has a real Supabase account: Google, or an anonymous
 -- account the app creates per browser. auth.uid() is that account. A member's
@@ -51,13 +52,14 @@ end;
 $$;
 
 -- The profile details other members may see: contact details, mailing
--- address, age range and consents removed.
+-- address, age range, consents and the old identity answers removed.
 create or replace function public.public_meta(t text)
 returns text language sql immutable as $$
   select case
     when public.safe_jsonb(t) is null or jsonb_typeof(public.safe_jsonb(t)) <> 'object' then t
     else (public.safe_jsonb(t) - 'contactInfo' - 'contactPlatform' - 'mailingAddress' - 'email'
-          - 'ageBand' - 'termsAcceptedAt' - 'newsletterConsent')::text
+          - 'ageBand' - 'termsAcceptedAt' - 'newsletterConsent'
+          - 'gender' - 'background' - 'shareIdentity')::text
   end;
 $$;
 
@@ -82,18 +84,72 @@ drop trigger if exists trg_guard_is_admin on public.user_profiles;
 create trigger trg_guard_is_admin before insert or update on public.user_profiles
   for each row execute function public.guard_is_admin();
 
+-- my_ids() trusts a profile's id, so nobody may pick it. Without this, a member
+-- could set their profile id to someone else's account id (the directory lists
+-- those) and then read that person's messages or delete their data.
+create or replace function public.guard_profile_id()
+returns trigger language plpgsql security definer set search_path = public, auth as $$
+begin
+  if coalesce(auth.role(), '') not in ('anon', 'authenticated') then return new; end if;
+  if tg_op = 'UPDATE' then
+    if new.id is distinct from old.id then raise exception 'A profile id can''t be changed'; end if;
+  elsif exists (select 1 from auth.users u where u.id::text = new.id::text)
+     or exists (select 1 from public.user_profiles p where p.user_id::text = new.id::text) then
+    raise exception 'That profile id is taken';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists trg_guard_profile_id on public.user_profiles;
+create trigger trg_guard_profile_id before insert or update on public.user_profiles
+  for each row execute function public.guard_profile_id();
+
+-- Students -----------------------------------------------------------------
+-- Whether a profile has to stay out of other members' browsers: a current
+-- student, anyone who says they're under 18, or a class that hasn't graduated.
+-- A student's profile says so in flow_type; the other two catch a student who
+-- signed up as an alum. Nobody is asked their age twice, so an under-18 answer
+-- lapses two years after it was given, once the class has graduated.
+-- src/utils/studentPrivacy.js applies the same rule in the app.
+create or replace function public.is_student_profile(p public.user_profiles)
+returns boolean language sql stable as $$
+  with v as (
+    select coalesce(nullif(left(regexp_replace(p.grad_year::text, '[^0-9]', '', 'g'), 4), '')::int, 0) as class_of,
+           extract(year from now())::int as this_year,
+           coalesce(public.safe_jsonb(p.post_grad_program::text)->>'ageBand', '18+') <> '18+' as said_minor,
+           coalesce(public.safe_jsonb(p.post_grad_program::text)->>'termsAcceptedAt', '') as said_at
+  )
+  select coalesce(p.flow_type = 'student', false)
+    or v.class_of > v.this_year
+    or (v.said_minor and not (v.class_of > 0 and v.class_of < v.this_year and v.said_at <> ''
+        and left(v.said_at, 10) < to_char(now() - interval '2 years', 'YYYY-MM-DD')))
+  from v;
+$$;
+
+-- Of these profile ids, the ones that belong to adult alumni, in the same
+-- order. Questions are only ever routed to them.
+create or replace function public.adult_alumni(ids text[])
+returns text[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(x.id order by x.n), '{}')
+  from unnest(ids) with ordinality as x(id, n)
+  where exists (select 1 from public.user_profiles p where p.id::text = x.id and not public.is_student_profile(p));
+$$;
+
 -- The directory ------------------------------------------------------------
--- Every profile, as JSON, without email, mailing address, the admin flag or
--- the private details in post_grad_program. One array, so PostgREST's row cap
--- doesn't apply.
+-- Every alum's profile, as JSON, without email, mailing address, the admin
+-- flag or the private details in post_grad_program. Students are left out
+-- entirely: hiding them on screen isn't enough, because anyone with an account
+-- can read what the server sends. One array, so PostgREST's row cap doesn't
+-- apply.
 create or replace function public.directory_profiles()
 returns jsonb language sql stable security definer set search_path = public as $$
   select case when auth.uid() is null then '[]'::jsonb else coalesce((
     select jsonb_agg(
-      (to_jsonb(p) - 'email' - 'mailing_address' - 'is_admin')
+      (to_jsonb(p) - 'email' - 'mailing_address' - 'is_admin' - 'gender' - 'background' - 'share_identity')
       || jsonb_build_object('post_grad_program', public.public_meta(p.post_grad_program::text))
     )
     from public.user_profiles p
+    where not public.is_student_profile(p)
   ), '[]'::jsonb) end;
 $$;
 
@@ -141,14 +197,37 @@ $$;
 
 -- Messages -----------------------------------------------------------------
 -- Emails never sit in message rows (contact_for decides who sees them), and a
--- message always starts unanswered: only its recipient can mark it replied.
+-- message always starts unanswered and unsent: only its recipient can mark it
+-- replied, and only the mail job (which runs as the service role) can mark it
+-- sent. Private messages are between alumni. Students ask on the Ask page,
+-- where they're shown by class year, so a message can't carry a student's name
+-- to an adult or an adult's message to a student. The names on a message come
+-- from the two profiles, so nobody can write under someone else's name.
 create or replace function public.scrub_relay_message()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer set search_path = public as $$
 begin
   new.sender_email := null;
   new.recipient_email := null;
   new.obscured_email := null;
   if tg_op = 'INSERT' then
+    if exists (
+      select 1 from public.user_profiles p
+      where (p.user_id::text in (new.sender_id, new.recipient_id) or p.id::text in (new.sender_id, new.recipient_id))
+        and public.is_student_profile(p)
+    ) then
+      raise exception 'Students ask questions on the Ask page instead of sending messages';
+    end if;
+    -- No profile means we don't know whether the sender is a student.
+    if not exists (select 1 from public.user_profiles p where new.sender_id in (p.user_id::text, p.id::text)) then
+      raise exception 'Finish signing up before writing to people';
+    end if;
+    if length(trim(coalesce(new.body, ''))) = 0 or length(new.body) > 5000 or length(new.subject) > 300 then
+      raise exception 'A message must be 1 to 5000 characters';
+    end if;
+    new.sender_name := (select p.name from public.user_profiles p where new.sender_id in (p.user_id::text, p.id::text) limit 1);
+    new.recipient_name := coalesce((select p.name from public.user_profiles p where new.recipient_id in (p.user_id::text, p.id::text) limit 1), new.recipient_name);
+    new.created_at := now();
+    new.status := 'queued';
     new.reply_status := 'pending';
     new.reply_text := null;
     new.replied_at := null;
@@ -159,6 +238,28 @@ $$;
 drop trigger if exists trg_scrub_relay_message on public.relay_messages;
 create trigger trg_scrub_relay_message before insert or update on public.relay_messages
   for each row execute function public.scrub_relay_message();
+
+-- Group posts carry the author's name, so they're for adult alumni only, and
+-- the name, class and picture come from the author's own profile.
+create or replace function public.check_group_post()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare p public.user_profiles%rowtype;
+begin
+  select * into p from public.user_profiles u
+    where new.author_id in (u.user_id::text, u.id::text) and not public.is_student_profile(u) limit 1;
+  if not found then
+    raise exception 'Only alumni who are 18 or older can post in groups';
+  end if;
+  new.author_name := p.name;
+  new.author_year := p.grad_year;
+  new.author_avatar := coalesce(public.safe_jsonb(p.post_grad_program::text)->>'avatar', '');
+  new.created_at := now();
+  return new;
+end;
+$$;
+drop trigger if exists trg_check_group_post on public.group_posts;
+create trigger trg_check_group_post before insert on public.group_posts
+  for each row execute function public.check_group_post();
 
 create or replace function public.reply_to_message(p_id text, p_text text default null)
 returns void language plpgsql security definer set search_path = public as $$
@@ -177,6 +278,31 @@ $$;
 -- rewrite someone else's answer, and questions are read through
 -- visible_questions(), which hides who asked from everyone but the asker:
 -- an asker's id would otherwise match their profile in the directory.
+
+-- Tags are written by the browser and read by everyone, so only plain values
+-- get through, plus the two lists the app keeps: why each alum was picked, and
+-- who passed. A nested value could otherwise break the page for every reader.
+create or replace function public.clean_why(w jsonb)
+returns jsonb language sql immutable as $$
+  select case when jsonb_typeof(w) = 'object' then coalesce((
+    select jsonb_object_agg(e.key, coalesce((
+      select jsonb_agg((select coalesce(jsonb_object_agg(f.key, case when jsonb_typeof(f.value) = 'string' then to_jsonb(left(f.value #>> '{}', 200)) else f.value end), '{}')
+                        from jsonb_each(r) f where f.key in ('k', 'v', 'past') and jsonb_typeof(f.value) in ('string', 'number', 'boolean')))
+      from jsonb_array_elements(e.value) r where jsonb_typeof(r) = 'object'), '[]'))
+    from jsonb_each(w) e where jsonb_typeof(e.value) = 'array'), '{}') else '{}'::jsonb end;
+$$;
+create or replace function public.clean_tags(t jsonb)
+returns jsonb language sql immutable as $$
+  select case when jsonb_typeof(t) = 'object' then coalesce((
+    select jsonb_object_agg(e.key, case when jsonb_typeof(e.value) = 'string' then to_jsonb(left(e.value #>> '{}', 200)) else e.value end)
+    from jsonb_each(t) e
+    where e.key in ('college', 'field', 'company', 'city', 'topic', 'audience', 'public', 'anonymous', 'wave')
+      and jsonb_typeof(e.value) in ('string', 'number', 'boolean')), '{}')
+    || case when t ? 'why' then jsonb_build_object('why', public.clean_why(t->'why')) else '{}' end
+    || case when jsonb_typeof(t->'passed') = 'array' then jsonb_build_object('passed', t->'passed') else '{}' end
+  else '{}'::jsonb end;
+$$;
+
 create or replace function public.scrub_question()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
@@ -186,6 +312,14 @@ declare
   named boolean;
 begin
   new.asker_email := null;
+  new.tags := public.clean_tags(new.tags);
+  new.routed_to := public.adult_alumni(new.routed_to);
+  if tg_op = 'INSERT' then
+    new.tags := new.tags - 'passed' - 'wave';
+    if length(trim(coalesce(new.question, ''))) = 0 or length(new.question) > 5000 then
+      raise exception 'A question must be 1 to 5000 characters';
+    end if;
+  end if;
   new.answers := coalesce((select jsonb_agg(a - 'alumContact') from jsonb_array_elements(new.answers) a), '[]'::jsonb);
   -- Questions for current students are always public and never sent to a
   -- particular student: every student sees them. An adult can't pick out a
@@ -235,7 +369,10 @@ declare
   mine text[] := public.my_ids();
   o jsonb := to_jsonb(q) - 'asker_email';
 begin
-  if not coalesce(q.asker_id = any(mine), false) then o := o - 'asker_id'; end if;
+  -- Who the asker connected with is between them and that alum.
+  if not coalesce(q.asker_id = any(mine), false) then
+    o := (o - 'asker_id') || jsonb_build_object('connect_with', to_jsonb(array(select x from unnest(q.connect_with) x where x = any(mine))));
+  end if;
   o := jsonb_set(o, '{answers}', coalesce((
     select jsonb_agg(case when coalesce((a->>'student')::boolean, false) and not coalesce(a->>'alumId' = any(mine), false)
       then jsonb_set(a, '{alumId}', to_jsonb(coalesce(a->>'key', 'student'))) else a end)
@@ -244,17 +381,23 @@ begin
 end;
 $$;
 
--- Every question you may read: shared ones, your own, ones sent to you. A
+-- Whether you may read a question: shared ones, your own, ones sent to you. A
 -- private question sent to a student is not shown to them, whoever sent it.
+create or replace function public.can_see_question(q public.chap_questions)
+returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and (
+       coalesce(q.tags->>'public', 'true') <> 'false'
+    or q.asker_id = any(public.my_ids())
+    or (q.routed_to && public.my_ids() and not public.is_student_profile(public.my_profile()))
+    or public.is_admin());
+$$;
+
 create or replace function public.visible_questions()
 returns jsonb language sql stable security definer set search_path = public as $$
   select case when auth.uid() is null then '[]'::jsonb else coalesce((
     select jsonb_agg(public.question_out(q) order by q.created_at desc)
     from public.chap_questions q
-    where coalesce(q.tags->>'public', 'true') <> 'false'
-       or q.asker_id = any(public.my_ids())
-       or (q.routed_to && public.my_ids() and coalesce((public.my_profile()).flow_type, '') <> 'student')
-       or public.is_admin()
+    where public.can_see_question(q)
   ), '[]'::jsonb) end;
 $$;
 
@@ -282,7 +425,7 @@ declare
   q public.chap_questions%rowtype;
   meta jsonb;
   ans jsonb;
-  is_student boolean := coalesce(me.flow_type = 'student', false);
+  is_student boolean := public.is_student_profile(me); -- includes a new graduate under 18
 begin
   if me.id is null then raise exception 'Finish your profile first'; end if;
   if length(trim(coalesce(p_text, ''))) = 0 or length(p_text) > 5000 then raise exception 'An answer must be 1 to 5000 characters'; end if;
@@ -305,7 +448,7 @@ begin
     'openToConnect', coalesce(p_open, false), 'at', now());
   if is_student then
     ans := jsonb_build_object('alumId', me.id::text, 'student', true, 'key', gen_random_uuid()::text,
-      'alumName', coalesce('Class of ' || me.grad_year::text || ' student', 'Westlake student'),
+      'alumName', coalesce('Class of ' || me.grad_year::text, 'Westlake') || case when me.flow_type = 'student' then ' student' else ' grad' end,
       'alumClass', me.grad_year, 'text', trim(p_text), 'openToConnect', false, 'at', now());
   end if;
   update public.chap_questions
@@ -342,8 +485,8 @@ begin
 end;
 $$;
 
--- Unanswered after three days: up to two more alumni, once. Anyone signed in
--- can trigger it; the rules here decide whether it happens.
+-- Unanswered after three days: up to two more alumni, once. Anyone who can
+-- read the question can trigger it; the rules here decide whether it happens.
 create or replace function public.widen_question(p_id text, p_more text[], p_why jsonb)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
@@ -352,16 +495,15 @@ declare
 begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
   select * into q from public.chap_questions where id = p_id for update;
-  if not found then raise exception 'Question not found'; end if;
+  if not found or not public.can_see_question(q) then raise exception 'Question not found'; end if;
   if jsonb_array_length(q.answers) > 0 or q.created_at > now() - interval '72 hours'
-     or coalesce((q.tags->>'wave')::int, 1) >= 2 then
+     or coalesce(q.tags->>'wave', '1') <> '1' then
     return public.question_out(q);
   end if;
   more := array(select x from unnest(p_more) x
                 where x <> all(q.routed_to) and x <> q.asker_id
-                  and x <> all(array(select jsonb_array_elements_text(coalesce(q.tags->'passed', '[]'::jsonb)))))
-          ;
-  more := more[1:2];
+                  and x <> all(array(select jsonb_array_elements_text(coalesce(q.tags->'passed', '[]'::jsonb)))));
+  more := (public.adult_alumni(more))[1:2];
   update public.chap_questions set
     routed_to = q.routed_to || coalesce(more, '{}'),
     tags = jsonb_set(jsonb_set(q.tags, '{wave}', '2'), '{why}',
@@ -421,7 +563,7 @@ begin
     select unnest(case when tg_op = 'UPDATE' then old.routed_to else '{}'::text[] end)
   loop
     select * into p from public.user_profiles where id::text = rid or user_id::text = rid limit 1;
-    continue when not found or p.flow_type = 'student'; -- students see questions in the app only
+    continue when not found or public.is_student_profile(p); -- students see questions in the app only
     meta := public.safe_jsonb(p.post_grad_program::text);
     continue when not coalesce((meta->>'contactConsent')::boolean, false);
     continue when p.email is null or position('@' in p.email) = 0;
@@ -502,8 +644,12 @@ begin
                                 'helpful', a->'helpful', 'at', a->'at', 'openToConnect', false)
         else a end) from jsonb_array_elements(q.answers) a), '[]'::jsonb),
     routed_to = array(select x from unnest(q.routed_to) x where x <> all(ids)),
-    connect_with = array(select x from unnest(q.connect_with) x where x <> all(ids))
+    connect_with = array(select x from unnest(q.connect_with) x where x <> all(ids)),
+    tags = q.tags
+      || case when q.tags ? 'why' then jsonb_build_object('why', (q.tags->'why') - ids) else '{}' end
+      || case when q.tags ? 'passed' then jsonb_build_object('passed', (q.tags->'passed') - ids) else '{}' end
   where q.routed_to && ids or q.connect_with && ids
+     or q.tags->'why' ?| ids or q.tags->'passed' ?| ids
      or exists (select 1 from jsonb_array_elements(q.answers) a where a->>'alumId' = any(ids));
 
   delete from public.chap_questions where asker_id = any(ids);
@@ -523,6 +669,10 @@ end;
 $$;
 
 -- Who can call what ---------------------------------------------------------
+-- Only used inside the functions here.
+revoke all on function public.is_student_profile(public.user_profiles) from public, anon, authenticated;
+revoke all on function public.adult_alumni(text[]) from public, anon, authenticated;
+revoke all on function public.can_see_question(public.chap_questions) from public, anon, authenticated;
 do $$
 declare f text;
 begin
@@ -540,6 +690,10 @@ end $$;
 
 -- Checks to run on staging (as two different signed-in test users, A and B):
 --   select public.directory_profiles();          -- no "email", "mailing_address", contactInfo
+--     and no students: sign up a test student, an alum who picks 13-17, and an alum
+--     with next year's class; none of the three names may appear anywhere in the result.
+--   insert a relay_messages row as the test student, and one addressed to them -- both fail
+--   insert a relay_messages row with status 'sent' as A -- it is stored as 'queued'
 --   select public.contact_for('<B profile id>'); -- null until A and B have a replied message
 --   select public.answer_question('<q id>', 'hi', true);  -- fails for students and for the asker
 --   select public.export_my_data();

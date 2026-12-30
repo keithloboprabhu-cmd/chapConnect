@@ -1,3 +1,4 @@
+import Reach from './Reach';
 import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { fadeOnly, fadeUp, slide } from '../lib/motion';
@@ -10,7 +11,7 @@ import ChapEmpty from './ChapEmpty';
 import MemberProfile from './MemberProfile';
 import DiamondBurst from './motion/DiamondBurst';
 import SegmentedControl from './ui/SegmentedControl';
-import { GROUP_TYPES, TYPE_LABEL, buildGroups, groupMembers } from '../utils/affinityGroups';
+import { ENOUGH, GROUP_TYPES, TYPE_LABEL, buildGroups, groupMembers, groupsThatFit } from '../utils/affinityGroups';
 import { extractAlumProfile } from '../utils/alumniMatchingEngine';
 import { groupIcon, groupShapePath } from '../utils/groupIcons';
 import InitialsAvatar from './InitialsAvatar';
@@ -22,8 +23,9 @@ import { addGroupPost, deleteGroupPost, groupPosts, initGroupPosts, postCounts }
 // college, a line of work, a Westlake team or a decade. Browse or search
 // them, open one to see who is in it, join the ones that fit, and post to a
 // group's board. Opening a group slides forward; "All groups" slides back.
-export default function GroupsView({ matches, joined = [], onToggleJoin, onMessage, canJoin = true, profile }) {
-  const [openId, setOpenId] = useState(null);
+export default function GroupsView({ matches, joined = [], startWith = null, onToggleJoin, onMessage, canJoin = true, profile, userId, loading }) {
+  // `startWith` opens a group straight away, when you came from its card on Home.
+  const [openId, setOpenId] = useState(startWith);
   const [lastOpen, setLastOpen] = useState(null);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('all');
@@ -37,16 +39,9 @@ export default function GroupsView({ matches, joined = [], onToggleJoin, onMessa
   const all = useMemo(() => (
     buildGroups(matches.map(m => m.candidate)).map(g => ({ ...g, members: groupMembers(g, matches) }))
   ), [matches]);
-  // A group nobody fits yet stays out of the list, unless you joined it.
-  const groups = useMemo(() => all.filter(g => g.members.length > 0 || joined.includes(g.id)), [all, joined]);
-  // Groups your own profile fits, empty ones included, so you can be the first.
-  const fits = useMemo(() => {
-    if (!canJoin || !self) return [];
-    const order = Object.fromEntries(GROUP_TYPES.map((t, i) => [t.id, i]));
-    return all
-      .filter(g => !joined.includes(g.id) && g.rule(self))
-      .sort((a, b) => order[a.type] - order[b.type] || b.members.length - a.members.length);
-  }, [all, joined, self, canJoin]);
+  // A group is listed once enough people are in it, or if you joined it.
+  const groups = useMemo(() => all.filter(g => g.members.length >= ENOUGH || joined.includes(g.id)), [all, joined]);
+  const fits = useMemo(() => (canJoin && self ? groupsThatFit(groups, self, joined) : []), [groups, joined, self, canJoin]);
   const counts = postCounts();
 
   const open = all.find(g => g.id === openId);
@@ -72,6 +67,7 @@ export default function GroupsView({ matches, joined = [], onToggleJoin, onMessa
             onPostsChange={refreshPosts}
             onBack={() => setOpenId(null)}
             onToggleJoin={onToggleJoin}
+            userId={userId}
             onMessage={onMessage}
           />
         ) : (
@@ -80,6 +76,7 @@ export default function GroupsView({ matches, joined = [], onToggleJoin, onMessa
             dir={dir}
             variants={variants}
             groups={groups}
+            loading={loading}
             fits={fits}
             joined={joined}
             counts={counts}
@@ -113,7 +110,7 @@ function collegeFacts(members) {
   return (span + work).trim();
 }
 
-function GroupList({ dir, variants, groups, fits, joined, counts, returnTo, filters, onOpen }) {
+function GroupList({ dir, variants, groups, fits, joined, counts, returnTo, filters, loading, onOpen }) {
   const { query, setQuery, type, setType, sort, setSort } = filters;
   const listRef = useRef(null);
   const barRef = useRef(null);
@@ -164,6 +161,8 @@ function GroupList({ dir, variants, groups, fits, joined, counts, returnTo, filt
         <p className="mt-1 max-w-2xl text-ink-muted">Each group is the Chaps who share a city, a college, a line of work, a Westlake team or a decade. Open one to see who is in it, message someone or post to the group.</p>
       </div>
 
+      {/* Nothing to search until there are more groups than fit on a screen. */}
+      {(groups.length > 6 || flat) && (
       <div ref={barRef} className="scroll-mt-24 space-y-3">
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
           <div>
@@ -187,7 +186,7 @@ function GroupList({ dir, variants, groups, fits, joined, counts, returnTo, filt
           {[
             { id: 'all', label: 'All groups', n: groups.length },
             ...(yours.length > 0 ? [{ id: 'yours', label: 'Your groups', n: yours.length }] : []),
-            ...GROUP_TYPES.map(t => ({ id: t.id, label: t.label, n: byType[t.id].length })),
+            ...GROUP_TYPES.map(t => ({ id: t.id, label: t.label, n: byType[t.id].length })).filter(t => t.n > 0),
           ].map(c => (
             <button
               key={c.id}
@@ -206,6 +205,16 @@ function GroupList({ dir, variants, groups, fits, joined, counts, returnTo, filt
           {flat && <button type="button" onClick={clear} className="btn btn-ghost btn-sm">Show all groups</button>}
         </div>
       </div>
+      )}
+
+      {!flat && groups.length === 0 && (loading ? (
+        <p role="status" className="text-ink-muted">Loading groups…</p>
+      ) : (
+        <div className="max-w-xl">
+          <h3 className="font-heading text-2xl text-ink">No groups yet.</h3>
+          <p className="mt-2 text-ink-muted">A group shows up here once {ENOUGH} other Chaps share something, like a college or a team. You don’t have to set anything up.</p>
+        </div>
+      ))}
 
       {flat ? (
         results.length === 0 ? (
@@ -238,7 +247,7 @@ function GroupList({ dir, variants, groups, fits, joined, counts, returnTo, filt
 
 // The group's icon on a small tile. A single college shows its own logo as
 // the tile; a city shows its state's outline and a region a map of its states.
-function GroupIcon({ group, size = 'md' }) {
+export function GroupIcon({ group, size = 'md' }) {
   const px = size === 'lg' ? 48 : 40;
   if (group.type === 'college' && group.kind === 'found') return <CollegeLogo name={group.name} size={px} className="rounded-md" />;
   const shape = groupShapePath(group);
@@ -299,7 +308,7 @@ function GroupGrid({ items, joined, counts, showType, onOpen }) {
 
 // ---- One group -----------------------------------------------------------------
 
-function GroupDetail({ dir, variants, open, isIn, canJoin, author, posts, onPostsChange, onBack, onToggleJoin, onMessage }) {
+function GroupDetail({ dir, variants, open, isIn, canJoin, author, posts, onPostsChange, onBack, onToggleJoin, userId, onMessage }) {
   const [tab, setTab] = useState('members');
   // Joining is a new shared thread, so it gets a burst of diamonds. Leaving doesn't.
   const [burst, setBurst] = useState(0);
@@ -339,7 +348,7 @@ function GroupDetail({ dir, variants, open, isIn, canJoin, author, posts, onPost
       />
       <div role="tabpanel" aria-label={tab === 'members' ? 'Members' : 'Posts'}>
         {tab === 'members'
-          ? <MemberList members={open.members} onMessage={onMessage} />
+          ? <MemberList members={open.members} userId={userId} onMessage={onMessage} />
           : <GroupBoard group={open} posts={posts} canPost={canJoin && isIn && !!author.id} canJoin={canJoin} author={author} onChange={onPostsChange} />}
       </div>
     </motion.div>
@@ -348,7 +357,7 @@ function GroupDetail({ dir, variants, open, isIn, canJoin, author, posts, onPost
 
 const memberText = (c) => [c.name, c.primaryCareer, c.company, c.location, c.primarySchool, c.gradYear].filter(Boolean).join(' ').toLowerCase();
 
-function MemberList({ members, onMessage }) {
+function MemberList({ members, userId, onMessage }) {
   const [q, setQ] = useState('');
   // The member whose full profile is open in the drawer.
   const [viewing, setViewing] = useState(null);
@@ -391,13 +400,13 @@ function MemberList({ members, onMessage }) {
                     <span className="sr-only">View profile</span>
                   </span>
                 </button>
-                {onMessage && <button type="button" onClick={() => onMessage(m)} className="btn btn-secondary btn-sm shrink-0">Message</button>}
+                {onMessage && <div className="shrink-0"><Reach short person={c} userId={userId} onMessage={() => onMessage(m)} /></div>}
               </li>
             );
           })}
         </ul>
       )}
-      <MemberProfile member={viewing} onClose={() => setViewing(null)} onMessage={onMessage} />
+      <MemberProfile member={viewing} userId={userId} onClose={() => setViewing(null)} onMessage={onMessage} />
     </div>
   );
 }
@@ -472,7 +481,7 @@ function GroupBoard({ group, posts, canPost, canJoin, author, onChange }) {
           </div>
         </form>
       ) : (
-        <p className="text-ink-muted">{canJoin ? 'Join the group to post here.' : 'Only alumni can post in groups.'}</p>
+        <p className="text-ink-muted">{canJoin ? 'Join the group to post here.' : 'Only alumni who are 18 or older can post in groups.'}</p>
       )}
 
       {posts.length === 0 ? (

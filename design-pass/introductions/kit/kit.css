@@ -1,0 +1,25 @@
+@import url('https://fonts.googleapis.com/css2?family=Besley:wght@600..900&family=Libre+Franklin:ital,wght@0,400..800;1,400..700&family=Barlow+Semi+Condensed:ital,wght@1,600;1,700&display=swap');
+/* The app's real tokens (src/index.css, "Pride of the Hills"). */
+:root { --red:#C8102E; --navy:#102047; --canvas:#D3C8B0; --paper:#F4EEE1; --surface:#FFFDF8; --sunken:#EFE6D3; --ink:#102047; --muted:#26304A; --faint:#56607B; --rule:#D8CDB4; --rule-strong:#8C8574; --action-text:#C8102E; --on-navy:#F4EEE1; --on-navy-muted:#C9CEDB; --sky:#F6E9CC;
+  --head:'Besley',Georgia,serif; --body:'Libre Franklin','Helvetica Neue',sans-serif; --label:'Barlow Semi Condensed',sans-serif; --out:cubic-bezier(.22,1,.36,1); }
+.dark { --canvas:#070E22; --paper:#0B1530; --surface:#13214A; --sunken:#0F1A3B; --ink:#F4EEE1; --muted:#C2C9D7; --faint:#A6B0C6; --rule:#26345E; --rule-strong:#5F7098; --action-text:#F2707F; color-scheme:dark; }
+* { box-sizing:border-box; } html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--canvas); color:var(--ink); font:400 16px/1.55 var(--body); -webkit-font-smoothing:antialiased; }
+h1,h2,h3 { font-family:var(--head); font-weight:800; line-height:1.12; letter-spacing:-.01em; margin:0; text-wrap:balance; } p { margin:0; }
+button,input,textarea { font:inherit; color:inherit; } button { cursor:pointer; }
+:focus-visible { outline:3px solid var(--action-text); outline-offset:2px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; min-height:48px; padding:0 1.35rem; border-radius:6px; border:1.5px solid transparent; font-weight:650; font-size:16px; background:var(--red); color:#fff; transition:background-color .15s, border-color .15s; }
+.btn:hover { background:#A80D26; } .btn.quiet { background:transparent; color:var(--ink); border-color:var(--rule-strong); } .btn.quiet:hover { border-color:var(--ink); }
+.linkbtn { background:none; border:0; padding:0; min-height:44px; font-weight:600; color:var(--ink); text-decoration:underline; text-underline-offset:4px; }
+.face { display:inline-grid; place-items:center; border-radius:50%; color:#fff; font-weight:650; flex:none; }
+.year { display:inline-block; border:1.5px solid currentColor; border-radius:4px; padding:0 .4em; font:700 .8em/1.5 var(--head); }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+/* App chrome, so "above the fold" is honest: 150px on desktop, 94px plus a 76px bar on phones. */
+.shell-top { background:var(--navy); color:var(--on-navy); } .shell-in { max-width:1400px; margin:auto; padding:0 40px; }
+.shell-row { display:flex; justify-content:space-between; align-items:center; height:82px; } .shell-word { font:800 28px/1 var(--head); color:var(--on-navy); }
+.shell-tabs { position:relative; display:flex; gap:28px; height:56px; font-size:14px; font-weight:500; } .shell-tabs span { color:var(--on-navy-muted); } .shell-tabs span.on { color:var(--on-navy); }
+.shell-bird { position:absolute; bottom:1px; left:14px; width:36px; height:20px; } .stripe { height:12px; background:linear-gradient(#F4EEE1 0 3px,#C8102E 0 9px,#F4EEE1 0); }
+.shell-bottom { display:none; }
+@media (max-width:639px) { .shell-in { padding:0 16px; } .shell-word { font-size:23px; } .shell-tabs { display:none; }
+  .shell-bottom { display:grid; grid-template-columns:repeat(var(--tabs,6),1fr); position:fixed; inset:auto 0 0; height:76px; background:var(--paper); border-top:2px solid var(--ink); font-size:12px; font-weight:700; text-align:center; align-items:end; padding-bottom:10px; z-index:20; color:var(--muted); } .shell-bottom .on { color:var(--ink); } body.has-shell { padding-bottom:76px; } }
+@media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; } }

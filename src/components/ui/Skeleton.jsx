@@ -11,31 +11,6 @@ export function Skeleton({ className = '' }) {
   return <span aria-hidden="true" className={`skeleton block ${className}`} />;
 }
 
-/** Placeholder in the shape of a Chap card: header band, name, school and work, note. */
-export function ChapCardSkeleton() {
-  return (
-    <div className="blk cut flex flex-col overflow-hidden pb-5" aria-hidden="true">
-      <Skeleton className="h-[46px] w-full rounded-none" />
-      <div className="px-5 pt-4 space-y-2">
-        <Skeleton className="h-5 w-2/3" />
-        <Skeleton className="h-3.5 w-1/2" />
-      </div>
-      <div className="px-5 mt-5 grid grid-cols-3 gap-4">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="space-y-1.5">
-            <Skeleton className="h-2.5 w-1/2" />
-            <Skeleton className="h-3.5 w-4/5" />
-          </div>
-        ))}
-      </div>
-      <div className="px-5 mt-5 space-y-2">
-        <Skeleton className="h-3 w-full" />
-        <Skeleton className="h-3 w-4/5" />
-      </div>
-    </div>
-  );
-}
-
 /** Placeholder for a row in a list or table. */
 export function RowSkeleton() {
   return (

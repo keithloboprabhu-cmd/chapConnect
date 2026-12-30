@@ -326,3 +326,26 @@ export function canonicalSchool(name) {
   if (!cleaned) return '';
   return SCHOOL_ALIASES[cleaned] || cleaned;
 }
+
+// Names that mean different schools depending on the word around them: Miami
+// University and the University of Miami, Trinity College and Trinity University.
+const AMBIGUOUS = new Set(['miami', 'trinity', 'boston', 'austin', 'washington', 'loyola', 'concordia', 'columbia', 'texas', 'georgia', 'york']);
+
+/**
+ * Whether two names are certainly the same school. Stricter than comparing
+ * canonicalSchool(), which is fine for search but not for telling two people
+ * "you both went to …".
+ */
+export function sameSchool(a, b) {
+  const key = canonicalSchool(a);
+  if (!key || key !== canonicalSchool(b)) return false;
+  const words = (s) => String(s).toLowerCase().replace(/&/g, ' and ').split(/[^a-z0-9]+/).filter((w) => w && !['the', 'of', 'at', 'in'].includes(w));
+  const [x, y] = [words(a), words(b)];
+  if (x.join(' ') === y.join(' ')) return true;
+  const kind = (w) => (w.includes('university') ? 'u' : w.includes('college') ? 'c' : '');
+  const bare = (w) => w.filter((t) => t !== 'university' && t !== 'college').join(' ');
+  const [kx, ky] = [kind(x), kind(y)];
+  if (kx && ky) return kx === ky && bare(x) !== bare(y); // two spellings of one university, matched by the alias table
+  if (kx === 'c' || ky === 'c') return bare(x) === bare(y) && !AMBIGUOUS.has(bare(x));
+  return !AMBIGUOUS.has(bare(x)) && !AMBIGUOUS.has(bare(y));
+}

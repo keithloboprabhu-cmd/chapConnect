@@ -861,36 +861,6 @@ table, .tabular { font-variant-numeric: tabular-nums; }
   .chip[aria-pressed="true"] { @apply bg-ink text-canvas border-ink; }
   .chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-  /* Find filters: a compact button per category that opens a menu. A set
-     filter fills navy and shows its value, with an x to clear it. */
-  .filter-trigger {
-    @apply inline-flex items-stretch h-10 text-sm font-semibold bg-surface text-ink;
-    border: 2px solid var(--edge); border-radius: var(--radius-slight);
-    box-shadow: 2px 2px 0 var(--edge);
-    transition: background-color var(--dur-fast), color var(--dur-fast);
-  }
-  .filter-trigger:hover { @apply bg-sunken; }
-  .filter-trigger.is-on { @apply bg-ink text-canvas; }
-  .filter-trigger button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .filter-menu {
-    @apply absolute top-full z-40 mt-2 bg-surface text-ink overflow-hidden;
-    width: min(20rem, calc(100vw - 2rem));
-    border: 2px solid var(--edge); border-radius: var(--radius-panel);
-    box-shadow: 4px 4px 0 var(--edge);
-  }
-  .filter-option {
-    @apply flex w-full items-center gap-2.5 min-h-11 px-3.5 text-sm text-ink cursor-pointer;
-  }
-  .filter-option:hover, .filter-option:focus-visible { @apply bg-sunken; outline: none; }
-  .filter-option.is-on { @apply font-semibold; }
-  .filter-year {
-    @apply flex flex-col items-center justify-center min-h-11 text-sm text-ink bg-surface cursor-pointer;
-    border: 1.5px solid var(--rule); border-radius: var(--radius-slight);
-  }
-  .filter-year:hover { @apply bg-sunken; }
-  .filter-year:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-  .filter-year[aria-pressed="true"] { @apply bg-ink text-canvas border-ink; }
-
   /* Class year as a varsity patch, set in the wordmark slab. */
   .class-badge {
     @apply inline-flex shrink-0 items-center justify-center h-5 px-1.5 text-xs leading-none;
@@ -1001,6 +971,14 @@ table, .tabular { font-variant-numeric: tabular-nums; }
 .ivy .hero-copy { --action-text: var(--color-ivy-navy); }
 /* Besley is a wide face. On phones the big ChapConnect wordmark scales with
    the screen so it stays inside a 24px gutter down to 320px wide. */
+/* Reach.jsx: you already wrote, they replied, or they aren't here yet. */
+.reach { margin: 0; font-size: 0.875rem; color: var(--ink-muted); }
+.reach.is-good { display: flex; align-items: center; gap: 6px; font-weight: 500; color: var(--good); }
+.reach svg { flex: none; width: 16px; height: 16px; }
+
+/* Phones: the name gives way so the avatar and log-out button always fit,
+   on the narrowest screens and with large text. */
+@media (max-width: 639px) { .masthead .wordmark { font-size: min(1.5rem, 6.1vw); } }
 @media (max-width: 639px) {
   .hero-h1.wordmark { font-size: min(2.75rem, calc(13vw - 6.5px)); }
 }
@@ -1179,31 +1157,12 @@ table, .tabular { font-variant-numeric: tabular-nums; }
    in the open sky right of the headline. On narrower screens, where the
    headline fills the sky, they are left out. The hawks are left out at every
    size on the intro splash (its centred wordmark runs into them on wide
-   screens) and on Home. */
+   screens) and in Home's scene. */
 .birds-clear .hawk, .birds-clear .skyline, .hawks-off .hawk { display: none; }
 @media (min-width: 1024px) {
   .birds-clear .hawk, .birds-clear .skyline { display: inline; }
   .birds-clear.hawks-off .hawk { display: none; }
 }
-/* Home's hero from 1024px: the poster is width-scaled on the hero's bottom
-   edge, so its first sky band sits 344/1440 = 23.89vw above that edge. The
-   buttons sit beside the words, so the subline is the last line, and the
-   hero grows below it by that much plus 50px: the band lands 50px under the
-   subline. Above the poster the hero's own colour is the same pale sky. */
-@media (min-width: 1024px) {
-  .home-hero { min-height: 600px; padding-bottom: calc(23.89vw + 50px); }
-  .home-hero .hero-poster > svg { top: auto; height: auto; aspect-ratio: 1440 / 680; }
-}
-/* Home's hero below 1024px: the words come first and the poster sits under
-   them, its sky running up behind the words, so the whole skyline shows and
-   its tallest tower tops out 20px under the buttons. The poster is
-   max(380px, 50vw) tall, which at these widths scales it to its height, and
-   the Waterline's cap sits 48.5% of the way down it. */
-@media (max-width: 1023.98px) {
-  .home-hero { --poster-h: max(380px, 50vw); padding-bottom: calc(var(--poster-h) * .515 + 20px); }
-  .home-hero .hero-poster { height: var(--poster-h); }
-}
-
 /* `.wall` lays its blocks out as a flex column, which also overrode the
    grid utilities on Find's results, so every card ran full width. A wall
    that asks for a grid gets one. */

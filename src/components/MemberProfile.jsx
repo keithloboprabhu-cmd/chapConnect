@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Briefcase, GraduationCap, MapPin, X } from 'lucide-react';
+import { Briefcase, GraduationCap, Link2, MapPin, X } from 'lucide-react';
 import Dialog from './ui/Dialog';
-import ChapAvatar from './ChapAvatar';
+import InitialsAvatar from './InitialsAvatar';
 import CommonThread from './CommonThread';
+import Reach from './Reach';
 import ClassBadge from './ClassBadge';
+import { firstName } from '../utils/introductions';
 import { openToLabels } from '../utils/openTo';
 
 // Everything a Chap has shared. It grows out of the card you opened it from
@@ -15,7 +17,7 @@ import { openToLabels } from '../utils/openTo';
 //
 // It renders into <body>: the group panels slide with a transform, and a
 // fixed overlay inside a transformed parent would be boxed into that panel.
-export default function MemberProfile({ member, onClose, onMessage }) {
+export default function MemberProfile({ member, userId, onClose, onMessage }) {
   const [shown, setShown] = useState(member || null);
   if (member && member !== shown) setShown(member);
   const m = member || shown;
@@ -30,7 +32,7 @@ export default function MemberProfile({ member, onClose, onMessage }) {
       overlayClassName="bg-navy-950/60"
       className="w-full max-w-2xl max-h-[min(88dvh,820px)] overflow-y-auto overscroll-contain rounded-xl border border-rule-strong bg-surface"
     >
-      {m && <Profile member={m} titleId={titleId} onClose={onClose} onMessage={onMessage} />}
+      {m && <Profile member={m} titleId={titleId} userId={userId} onClose={onClose} onMessage={onMessage} />}
     </Dialog>,
     document.body,
   );
@@ -39,9 +41,9 @@ export default function MemberProfile({ member, onClose, onMessage }) {
 // A job title the matcher filled in for an empty profile isn't worth showing.
 const realRole = (r) => (r && r !== 'Professional' ? r : '');
 
-function Profile({ member, titleId, onClose, onMessage }) {
+function Profile({ member, titleId, userId, onClose, onMessage }) {
   const c = member.candidate;
-  const first = (c.name || '').split(' ')[0] || 'This Chap';
+  const first = firstName(c.name) || 'This Chap';
   const current = c.jobs.find(j => j.current) || null;
   const headline = [realRole(current?.role || c.primaryCareer), current?.company || c.company].filter(Boolean).join(' at ');
   const openTo = openToLabels(c.openTo);
@@ -52,12 +54,12 @@ function Profile({ member, titleId, onClose, onMessage }) {
 
   return (
     <div className="flex flex-col">
-      <header className="relative border-b border-rule bg-sunken px-6 pt-6 pb-5">
+      <div className="relative border-b border-rule bg-sunken px-6 pt-6 pb-5">
         <button type="button" onClick={onClose} className="btn btn-ghost btn-icon absolute right-3 top-3" aria-label="Close profile">
           <X className="w-5 h-5" />
         </button>
         <div className="flex flex-wrap items-start gap-x-5 gap-y-4 sm:flex-nowrap">
-        <ChapAvatar avatar={c.avatar} seed={c.id || c.name} size={72} className="border-2 border-ink" />
+        <InitialsAvatar name={c.name} seed={c.id || c.name} size={64} />
         <div className="min-w-0 flex-1">
         <h2 id={titleId} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pr-10 font-heading text-2xl leading-tight text-ink">
           <span>{c.name}</span>
@@ -75,18 +77,22 @@ function Profile({ member, titleId, onClose, onMessage }) {
             <span>{c.location}</span>
           </p>
         )}
+        {c.linkedin && (
+          <p className="mt-1 flex items-start gap-2">
+            <Link2 className="mt-1 w-4 h-4 shrink-0 text-ink-faint" strokeWidth={1.75} aria-hidden="true" />
+            <a href={/^https?:/i.test(c.linkedin) ? c.linkedin : `https://${c.linkedin}`} target="_blank" rel="noreferrer" className="text-ink underline underline-offset-4">LinkedIn</a>
+          </p>
+        )}
         {onMessage && (
-          <button type="button" onClick={() => { onMessage(member); onClose(); }} className="btn btn-primary mt-5">
-            Message {first}
-          </button>
+          <div className="mt-5"><Reach person={c} userId={userId} onMessage={() => { onMessage(member); onClose(); }} className="btn btn-primary" /></div>
         )}
         </div>
         </div>
-      </header>
+      </div>
 
       {member.threads && (
         <section className="border-b border-rule px-6 py-4" aria-label={`What you and ${first} have in common`}>
-          <CommonThread candidate={c} threads={member.threads} />
+          <CommonThread candidate={c} threads={member.threads} points={member.common?.signs} />
         </section>
       )}
 

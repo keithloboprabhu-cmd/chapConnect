@@ -33,12 +33,14 @@ function Kicker({ post }) {
 export default function MessageBoard() {
   const reduce = useReducedMotion();
   const [posts, setPosts] = useState([]);
+  const [ready, setReady] = useState(false);
   const [selectedCat, setSelectedCat] = useState('All');
   const [activeStory, setActiveStory] = useState(null);
 
   useEffect(() => {
     initMessageBoard().then(() => {
       setPosts(getBoardPosts());
+      setReady(true);
     });
   }, []);
 
@@ -69,7 +71,7 @@ export default function MessageBoard() {
         <div className="flex items-center gap-4 sm:gap-5">
           <PostageStamp className="w-[72px] sm:w-[96px] text-ink" />
           <div>
-            <Sticker tone="flat" className="block text-[15px]">Greetings from West Lake Hills</Sticker>
+            <Sticker tone="flat" className="block text-[15px] text-heritage!">Greetings from West Lake Hills</Sticker>
             <h2 className="mt-1 font-heading text-3xl sm:text-4xl text-ink">
               Alumni News
             </h2>
@@ -77,13 +79,14 @@ export default function MessageBoard() {
           </div>
         </div>
 
-        <SegmentedControl
+{/* Topics are only worth filtering once there's more than one. */}
+        {new Set(posts.map(p => p.category)).size > 1 && <SegmentedControl
           look="chips"
           label="Filter by topic"
           value={selectedCat}
           onChange={setSelectedCat}
           options={CATEGORIES.map(cat => ({ value: cat, label: cat }))}
-        />
+        />}
       </div>
 
       {lead && (
@@ -166,13 +169,13 @@ export default function MessageBoard() {
         </div>
       )}
 
-      {filtered.length === 0 && (
+      {ready && filtered.length === 0 && (
         <ChapEmpty
           avatar="red:scholar"
           title={`No ${EMPTY_NAME[selectedCat] || 'stories'} yet`}
-          action={selectedCat !== 'All' && <button type="button" onClick={() => setSelectedCat('All')} className="btn btn-secondary">Show all stories</button>}
+          action={selectedCat === 'All' ? <a href="https://eaneseducationfoundation.org/alumni/" target="_blank" rel="noreferrer" className="btn btn-secondary">Alumni Association site <ExternalLink className="w-4 h-4" aria-hidden="true" /><span className="sr-only">(opens in a new tab)</span></a> : <button type="button" onClick={() => setSelectedCat('All')} className="btn btn-secondary">Show all stories</button>}
         >
-          {selectedCat === 'All' ? 'New stories show up here as they\'re posted.' : 'New ones show up here as they\'re posted. See all stories in the meantime.'}
+          {selectedCat === 'All' ? 'Alumni news will be here once the first story is posted. For now, the Westlake Alumni Association has reunions and class news.' : 'New ones show up here as they\'re posted. See all stories in the meantime.'}
         </ChapEmpty>
       )}
 

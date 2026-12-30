@@ -14,7 +14,6 @@ import ThemeControls from '../components/ui/ThemeControls';
 import {
   getDonations, seedIfEmpty, addDonation, deleteDonation, totalRaised, donorIds,
   totalsByContact, totalsByYear, totalsByCampaign, money, CAMPAIGNS, initCRM,
-  crmMode, seedSupabaseDemo,
 } from '../utils/crmStore';
 import {
   byCohort, byCampaign, byCity, byMethod, byIndustry, byCollege, monthSeries,
@@ -31,14 +30,12 @@ import {
   ChevronDown,
   ChevronUp,
   CreditCard,
-  Database,
   DollarSign,
   Download,
   GraduationCap,
   HeartHandshake,
   LayoutDashboard,
   LineChart,
-  Loader2,
   MapPin,
   PhoneCall,
   Plus,
@@ -161,8 +158,8 @@ function Bar({ value, max, color = 'var(--series-1)' }) {
 // The CRM holds every member's details, notes and donations, so with the real
 // database it opens only for admins (user_profiles.is_admin, checked by the
 // server's is_admin()). The database enforces the same rule on its own
-// (security_2_lockdown.sql); this gate just shows a clear message. Offline and
-// demo mode only ever hold this browser's sample data, so they open freely.
+// (security_2_lockdown.sql); this gate just shows a clear message. Offline it
+// only ever holds this browser's sample data, so it opens freely.
 export default function AdminCRM() {
   const navigate = useNavigate();
   const [allowed, setAllowed] = useState(usingSupabase ? null : true);
@@ -212,7 +209,6 @@ function AdminConsole() {
 
   const [drawer, setDrawer] = useState(null);
   const [modal, setModal] = useState(null); // { fixedContact } | {}
-  const [seeding, setSeeding] = useState(false);
 
   // message board admin state
   const [boardPosts, setBoardPosts] = useState([]);
@@ -386,26 +382,6 @@ function AdminConsole() {
   const changed = () => setTick(t => t + 1);
   const saveDonation = (d) => { addDonation(d); setModal(null); changed(); };
 
-  // Writes the deterministic demo history (utils/demoDonations.js) to Supabase.
-  // Explicit and confirmed — synthetic gifts should never land in a donations
-  // table by accident.
-  const seedDemo = async () => {
-    if (!window.confirm(
-      `Generate the demo giving history for all ${contacts?.length || 0} people and REPLACE everything currently in the donations table?\n\n` +
-      'The data is derived from each person\'s real grad year, city, college and career, and is identical every time you run it.'
-    )) return;
-    setSeeding(true);
-    try {
-      const { inserted } = await seedSupabaseDemo(contacts || [], { replace: true });
-      changed();
-      alert(`Seeded ${inserted} donations to Supabase.`);
-    } catch (err) {
-      alert('Seeding failed: ' + (err?.message || err));
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   const deleteContact = async (contact) => {
     if (!window.confirm(`Permanently delete ${contact.name}? This removes their record from the database and cannot be undone.`)) return;
     const rawId = contact.id.replace(/^[am]-/, '');
@@ -474,15 +450,6 @@ function AdminConsole() {
           onChange={setView}
           items={TABS.map(t => ({ key: t.key, label: t.label, Icon: t.Icon }))}
         />
-        {/* Demo seeding. only offered when the CRM is actually talking to
-            Supabase, since in localStorage mode the data seeds itself. */}
-        {!loading && crmMode() === 'supabase' && (
-          <button onClick={seedDemo} disabled={seeding} title="Replace the donations table with the deterministic demo history"
-            className="ml-auto px-4 py-2.5 font-medium text-sm flex items-center gap-2 cursor-pointer bg-surface text-ink-faint border border-rule hover:text-ink disabled:opacity-50 disabled:cursor-not-allowed rounded-slight">
-            {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
-            {seeding ? 'Seeding…' : 'Seed demo data'}
-          </button>
-        )}
       </div>
 
       {loading ? (

@@ -1,7 +1,7 @@
 import { canonicalSchool } from './affinityTaxonomy';
 import { detectField } from './alumniMatchingEngine';
 import { INDUSTRIES } from './smartSearch';
-import { tagKey, toList } from './westlakeHighlights';
+import { canMentionActivity, canMentionClass, tagKey, toList } from './westlakeHighlights';
 
 // Ready-made questions for the Ask box, written from the asker's own profile:
 // their teams, clubs and classes, their class year, job, college, major and
@@ -12,8 +12,6 @@ const soft = (s) => (KEEP_CAPS.test(s) || /^[A-Z]{2,}$/.test(s) ? s : s.charAt(0
 const lower = (s) => String(s).split(' ').map(w => (/^[A-Z]{2,}/.test(w) ? w : w.toLowerCase())).join(' ');
 const a = (s) => `${/^[aeiou]/i.test(s) ? 'an' : 'a'} ${s}`;
 const cityOf = (loc) => String(loc || '').split(',')[0].trim();
-// Groups that can say something private about a person are never suggested.
-const PRIVATE = /faith|gender|sexuality|cultural/i;
 // Self-employed and the like don't read as a place you'd ask about.
 const REAL_COMPANY = (c) => c && !/^self/i.test(c);
 
@@ -24,6 +22,9 @@ const deal = (...lists) => {
   return [...new Set(out)];
 };
 
+// Students type a job ("lawyer") or a field ("medicine").
+const asJob = (s) => (/(er|or|ist|ian|ect|ant|nurse|chef|pilot|vet)$/.test(s) ? `for ${/^[aeiou]/.test(s) ? 'an' : 'a'} ${s}` : `in ${s}`);
+
 export function starterQuestions(profile = {}, isStudent, candidates = [], mode = 'advice') {
   let meta = {};
   try { meta = JSON.parse(profile.post_grad_program || '{}') || {}; } catch { /* plain text */ }
@@ -31,12 +32,12 @@ export function starterQuestions(profile = {}, isStudent, candidates = [], mode 
   const year = parseInt(profile.grad_year, 10) || null;
 
   // Your teams, clubs and classes, the ones other Chaps here share first.
-  const sharedFirst = (mine, key) => {
+  const sharedFirst = (mine, key, mention) => {
     const n = (v) => alums.filter(c => (c[key] || []).some(x => tagKey(x) === tagKey(v))).length;
-    return toList(mine).filter(v => !PRIVATE.test(v)).sort((x, y) => n(y) - n(x)).map(soft);
+    return toList(mine).filter(mention).sort((x, y) => n(y) - n(x)).map(soft);
   };
-  const acts = sharedFirst(profile.high_school_activities, 'activities');
-  const classes = sharedFirst(profile.favorite_classes, 'classes').map(c => c.replace(/^(ap|honors)\s/i, (m) => m.toUpperCase().replace('HONORS', 'honors')));
+  const acts = sharedFirst(profile.high_school_activities, 'activities', canMentionActivity);
+  const classes = sharedFirst(profile.favorite_classes, 'classes', canMentionClass).map(c => c.replace(/^(ap|honors)\s/i, (m) => m.toUpperCase().replace('HONORS', 'honors')));
 
   if (mode === 'westlake') {
     return isStudent
@@ -79,7 +80,7 @@ export function starterQuestions(profile = {}, isStudent, candidates = [], mode 
     const jobs = toList(profile.target_careers).map(lower);
     return deal(
       target.map(s => `What's ${s} really like?`),
-      jobs.map(s => `What does a normal week look like in ${s}?`),
+      jobs.map(s => `What does a normal week look like ${asJob(s)}?`),
       majors.map(s => `What can you do with a degree in ${s}?`),
       fitsFirst(toList(meta.targetCities).map(cityOf), s => cities.has(s.toLowerCase())).map(s => `What's it like living in ${s} after college?`),
       acts.map(x => `Did anyone keep up ${x} in college?`),

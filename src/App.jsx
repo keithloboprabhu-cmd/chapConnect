@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import { transition } from './lib/motion';
 import { supabase, usingSupabase } from './utils/supabaseClient';
+import ErrorBoundary from './components/ErrorBoundary';
 import WelcomeScreen from './components/WelcomeScreen';
 import OnboardingFlow from './components/OnboardingFlow';
 import MatchPage from './pages/MatchPage';
@@ -164,9 +165,11 @@ function App() {
             <LegalLinks className="mt-8" />
           </div>
         ) : (
-          <BrowserRouter>
+          <ErrorBoundary>
+    <BrowserRouter>
             <AnimatedRoutes session={session} ensureSession={ensureSession} authError={authError} />
           </BrowserRouter>
+    </ErrorBoundary>
         )}
       </div>
     </MotionConfig>

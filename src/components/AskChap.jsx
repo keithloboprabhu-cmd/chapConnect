@@ -87,7 +87,7 @@ export default function AskChap({ profile, isStudent, candidates, me, onCountCha
   const fresh = mine.reduce((n, q) => n + newAnswers(q), 0);
   useEffect(() => { onCountChange?.(waiting.length, fresh); }, [waiting.length, fresh, onCountChange]);
 
-  // Everything people can read: shared questions, plus examples in the offline demo.
+  // Everything people can read: shared questions, plus examples in development.
   const library = useMemo(() => {
     if (!ready) return [];
     const real = publicQuestions().filter(q => q.askerId !== userId);
@@ -322,7 +322,7 @@ function AnswerForm({ q, me, isStudent, autoFocus = false, onDone, onPass, onSki
         )}
         {onSkip && <button type="button" onClick={onSkip} className="btn btn-ghost"><span>Skip for now</span></button>}
         <p id={`${id}-help`} className="w-full text-sm text-ink-muted">
-          {isStudent ? `Everyone on ChapConnect can read this. You're shown as “${studentLabel(me?.gradYear)}”, not by name.`
+          {isStudent ? `Everyone on ChapConnect can read this. You're shown as “${studentLabel(me?.gradYear, me?.isGrad)}”, not by name.`
             : q.tags?.public !== false ? 'Everyone on ChapConnect can read your answer, with your name and class year.' : 'Only the person who asked sees your answer.'}
           {!isStudent && q.askerLabel?.includes('student') && ' Keep it about school, college and careers.'}
         </p>

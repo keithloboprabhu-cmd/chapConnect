@@ -11,7 +11,8 @@
 --     included, now has a real (possibly anonymous) account;
 --   * grants signed-in members only what the app needs, as below.
 --
--- Not run against a real database when written. Test on staging first.
+-- Tested on a local copy of Supabase's Postgres (see SECURITY.md), never on the
+-- real project. Test on staging first.
 
 do $$
 declare
@@ -46,14 +47,17 @@ create policy profiles_update on public.user_profiles for update to authenticate
 create policy profiles_delete on public.user_profiles for delete to authenticated
   using (user_id::text = auth.uid()::text or public.is_admin());
 
--- Jobs and group memberships: members can read them; you change only yours.
+-- Jobs and group memberships: yours only. The app shows other people's from
+-- directory_profiles(), which leaves students out; these tables don't.
 grant select, insert, update, delete on public.work_experiences to authenticated;
-create policy jobs_select on public.work_experiences for select to authenticated using (true);
+create policy jobs_select on public.work_experiences for select to authenticated
+  using (user_id = any(public.my_ids()) or public.is_admin());
 create policy jobs_write on public.work_experiences for all to authenticated
   using (user_id = any(public.my_ids())) with check (user_id = any(public.my_ids()));
 
 grant select, insert, delete on public.group_memberships to authenticated;
-create policy memberships_select on public.group_memberships for select to authenticated using (true);
+create policy memberships_select on public.group_memberships for select to authenticated
+  using (user_id = any(public.my_ids()) or public.is_admin());
 create policy memberships_insert on public.group_memberships for insert to authenticated
   with check (user_id = any(public.my_ids()));
 create policy memberships_delete on public.group_memberships for delete to authenticated
@@ -72,6 +76,11 @@ grant select, insert, update, delete on public.board_posts to authenticated;
 create policy board_select on public.board_posts for select to authenticated using (true);
 create policy board_admin on public.board_posts for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
+
+-- Messages sent before part 1 ran still hold both people's email addresses.
+-- Blank them: they're on the profiles, and contact_for() decides who sees them.
+update public.relay_messages set sender_email = null, recipient_email = null, obscured_email = null
+  where coalesce(sender_email, recipient_email, obscured_email) is not null;
 
 -- Messages: only the two people in it (and admins) can read one. You send as
 -- yourself. Replies go through reply_to_message(); no direct edits.
@@ -116,9 +125,17 @@ create policy outbox_admin on public.email_outbox for select to authenticated us
 
 -- Optional tables.
 do $$
+declare cols text;
 begin
+  -- The imported alumni list. Members may read only the columns the app uses,
+  -- in case the table also holds an email, phone number or notes.
   if to_regclass('public.mentors') is not null then
-    grant select, insert, update, delete on public.mentors to authenticated;
+    select string_agg(quote_ident(column_name), ', ') into cols from information_schema.columns
+      where table_schema = 'public' and table_name = 'mentors' and column_name in
+        ('id', 'name', 'grad_year', 'college', 'education', 'first_grad_education', 'second_grad_education',
+         'current_position', 'location', 'role', 'match_count');
+    execute format('grant select (%s) on public.mentors to authenticated', cols);
+    grant insert, update, delete on public.mentors to authenticated;
     create policy mentors_select on public.mentors for select to authenticated using (true);
     create policy mentors_admin on public.mentors for all to authenticated using (public.is_admin()) with check (public.is_admin());
   end if;
